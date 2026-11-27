@@ -1,0 +1,100 @@
+% ================================================================
+% BAB 01 : PENGANTAR  --  VERSI 2 C-251
+% Capstone DTETI 2026, Kelas A, Kelompok 01 (C251)
+% Judul: Rancang Bangun Sistem Self-Diagnose untuk Optimalisasi
+%        Manajemen Pemeliharaan Alat Pemberi Isyarat Lalu Lintas
+%        (APILL) Tenaga Surya
+% ================================================================
+
+\section{Pengantar}
+\label{sec:Pengantar}
+
+Alat Pemberi Isyarat Lalu Lintas (APILL) merupakan salah satu fasilitas keselamatan jalan yang paling krusial dalam mengatur pergerakan kendaraan dan pejalan kaki pada persimpangan. Seiring dengan dorongan transisi energi dan kebutuhan elektrifikasi infrastruktur jalan yang lebih mandiri, APILL bertenaga surya semakin banyak diterapkan, khususnya pada persimpangan yang jauh dari jaringan listrik atau yang membutuhkan kemandirian energi. Namun, kemandirian energi tersebut memunculkan konsekuensi baru, yaitu keandalan APILL menjadi sangat bergantung pada kondisi sub-sistem pembangkitan dan penyimpanan energinya, yakni panel surya dan baterai. Ketika kondisi baterai atau panel surya menurun tanpa terdeteksi secara dini, APILL berisiko mengalami anomali, mulai dari lampu berkedip (\textit{flashing}) ketika sistem masuk ke mode aman, hingga kegagalan fungsi total, yang pada akhirnya menimbulkan kemacetan dan menurunkan keselamatan di persimpangan.
+
+\textit{Capstone Project} ini mengangkat topik perancangan sistem \textit{self-diagnose} untuk APILL tenaga surya. Motivasi utama pemilihan topik ini adalah masih bersifat reaktifnya praktik pemeliharaan APILL tenaga surya saat ini. Gangguan umumnya baru diketahui setelah ada laporan dari pengguna jalan atau saat inspeksi berkala yang dilakukan secara periodik per titik, sehingga penurunan kondisi baterai dan panel surya kerap tidak terpantau hingga menimbulkan kegagalan. Sebagai respons, tim mengusulkan sebuah sistem yang mampu mengevaluasi kondisi aktual perangkat secara mandiri, khususnya \textit{State of Charge} (SoC) dan \textit{State of Health} (SoH) baterai serta kinerja panel surya, lalu melaporkan hasil diagnosis gangguan kepada teknisi sebelum terjadi kegagalan fungsi yang lebih serius.
+
+Topik ini dipilih karena memenuhi kriteria \textit{Complex Engineering Problem} sesuai panduan IABEE. Sebuah topik Capstone harus memenuhi \textbf{setidaknya aspek A8} berikut beserta minimal dua aspek lainnya dari A1--A7:
+\begin{enumerate}[label=A\arabic*.]
+    \item melibatkan masalah teknis yang luas atau saling bertentangan,
+    \item tidak memiliki solusi yang gamblang,
+    \item solusi masalah tidak dicakup oleh standar dan kode program yang ada saat ini,
+    \item melibatkan berbagai kelompok atau pemangku kepentingan,
+    \item mencakup banyak bagian komponen atau sub-permasalahan,
+    \item melibatkan berbagai disiplin ilmu, atau
+    \item memiliki konsekuensi yang penting dalam berbagai konteks.
+    \item \textbf{[Wajib]} Berdasarkan pada pengetahuan dan keterampilan yang telah diperoleh di perkuliahan sebelumnya.
+\end{enumerate}
+
+Pada proyek ini, aspek yang terpenuhi adalah \textbf{A8, A1, A5, A6, dan A7}. Aspek \textbf{A8} terpenuhi karena seluruh proses perancangan bertumpu pada kompetensi yang telah diperoleh di perkuliahan, seperti elektronika analog, pengukuran dan instrumentasi, sistem tertanam, serta probabilitas dan statistika. Aspek \textbf{A1} terpenuhi karena permasalahan melibatkan beberapa variabel teknis yang saling memengaruhi dan berpotensi bertentangan, yaitu hubungan antara SoC, SoH, suhu, dan kinerja panel surya yang tidak linier. Aspek \textbf{A5} terpenuhi karena solusi tersusun atas banyak sub-sistem, mulai dari akuisisi sensor, evaluasi kondisi, komunikasi data, hingga antarmuka pemantauan dan mekanisme pengaman. Aspek \textbf{A6} terpenuhi karena penyelesaiannya memadukan beberapa disiplin ilmu, yaitu sistem ketenagalistrikan, elektronika dan instrumentasi, sistem tertanam dan IoT, pengolahan isyarat, serta analisis data. Aspek \textbf{A7} terpenuhi karena keandalan APILL memiliki konsekuensi penting dalam konteks keselamatan, ekonomi, dan operasional pemeliharaan fasilitas publik.
+
+Dokumen C-251 ini tersusun atas sebelas bab. Bab 1 memaparkan pengantar dan latar belakang permasalahan. Bab 2 menguraikan dasar teori pendukung, dilanjutkan analisis studi pustaka kunci pada Bab 3. Bab 4 memodelkan permasalahan secara terukur, dan Bab 5 membahas pemilihan serta pengembangan metode. Bab 6 memaparkan luaran dan spesifikasi yang diusulkan, sementara Bab 7 menetapkan batasan permasalahan. Bab 8 menyajikan perancangan umum sistem, Bab 9 memuat rencana anggaran dan jadwal kegiatan, Bab 10 menyajikan simulasi pendahuluan, dan Bab 11 berisi kesimpulan.
+
+\section{Latar Belakang}
+\label{sec:Latar_Belakang}
+
+    \subsection{Latar Belakang}
+    \label{subsec:Latar_Belakang}
+
+    Transisi menuju energi terbarukan telah mendorong pemanfaatan energi surya pada berbagai infrastruktur publik, termasuk fasilitas lalu lintas. Sistem bertenaga surya yang beroperasi mandiri di lapangan memiliki keunggulan berupa kemandirian energi, namun keandalannya sangat ditentukan oleh kondisi baterai sebagai komponen penyimpan energi. Baterai merupakan komponen yang paling rentan terhadap penuaan (\textit{aging}); seiring waktu, resistansi internalnya meningkat dan kapasitas maksimum yang dapat digunakan menurun, sehingga penilaian \textit{State of Health} (SoH) yang akurat menjadi kunci untuk menghindari kegagalan dan kerugian yang menyertainya~\cite{jiang_soh_2022}. Apabila penurunan kondisi ini tidak terpantau, sistem berisiko gagal beroperasi pada saat yang tidak terduga.
+
+    Pada saat yang sama, kemacetan lalu lintas merupakan persoalan perkotaan yang menimbulkan kerugian ekonomi besar, terutama melalui hilangnya waktu produktif~\cite{nawaz_congestion_2024}. Dalam konteks Indonesia, kerugian ini sangat signifikan. Berdasarkan kajian Badan Pengelola Transportasi Jabodetabek (BPTJ) tahun 2021, kemacetan di wilayah Jabodetabek menimbulkan kerugian ekonomi sekitar Rp71,4 triliun per tahun~\cite{sulistyono_kemacetan_2022}. Angka tersebut menunjukkan bahwa setiap gangguan pada pengaturan lalu lintas, termasuk kegagalan APILL, berpotensi memperbesar kerugian ekonomi tersebut.
+
+    APILL tenaga surya di lapangan kerap mengalami anomali, seperti lampu berkedip (\textit{flashing}) ketika sistem mendeteksi kondisi tidak aman dan masuk ke mode \textit{fail-safe}. Permasalahan ini terdokumentasi secara nyata di Kota Yogyakarta. Studi terhadap APILL tenaga surya pada enam simpang di Kota Yogyakarta menunjukkan bahwa gangguan didominasi oleh \textit{flashing} dan komponen yang paling kritis adalah baterai, ditandai dengan nilai \textit{Risk Priority Number} (RPN) tertinggi serta jumlah kerusakan terbanyak yang terlokalisasi pada baterai~\cite{putri_rcm_2023}. Akar persoalan teknisnya bersumber dari penurunan kondisi baterai (SoC dan SoH) serta degradasi panel surya yang tidak terdeteksi secara dini.
+
+    Permasalahan tersebut diperberat oleh praktik pemeliharaan yang masih bersifat korektif, yaitu perawatan baru dilakukan setelah ada panggilan atau laporan kerusakan tanpa jadwal pencegahan yang terencana~\cite{putri_rcm_2023}. Sebagai upaya perbaikan, pendekatan \textit{Reliability Centered Maintenance} (RCM) merekomendasikan inspeksi berkala terhadap baterai pada rentang sekitar 8 hingga 18 hari sekali per titik agar tercapai keandalan 80\%~\cite{putri_rcm_2023}. Namun, rekomendasi tersebut tetap mensyaratkan inspeksi fisik manual secara periodik di setiap simpang dan belum mencakup kemampuan deteksi dini maupun pelaporan diagnostik jarak jauh, sehingga teknisi masih melakukan perbaikan tanpa informasi kondisi awal di lapangan dan waktu penanganan gangguan (\textit{downtime}) berpotensi membengkak hingga lebih dari 3 hari. Apabila permasalahan ini tidak diselesaikan, dampaknya bersifat berlapis, yaitu menurunnya keandalan dan keselamatan fasilitas publik, berulangnya kerugian ekonomi akibat kemacetan, serta tingginya biaya operasional pemeliharaan yang tidak efisien.
+
+    \subsection{Penjabaran Masalah Umum Menjadi Masalah Teknis}
+    \label{subsec:Penjabaran_Masalah_Umum_Menjadi_Masalah_Teknis}
+
+    Permasalahan umum di atas dapat dirumuskan menjadi pernyataan masalah (\textit{problem statement}) sebagai berikut: \textit{bagaimana merancang sebuah sistem yang mampu mendeteksi dan mendiagnosis penurunan kondisi baterai dan panel surya pada APILL tenaga surya secara dini dan mandiri, serta melaporkannya kepada teknisi sebelum terjadi kegagalan fungsi, sehingga frekuensi inspeksi manual, lama waktu penanganan gangguan, dan kerugian akibat kemacetan dapat ditekan?}
+
+    Permasalahan ini bersifat kompleks karena beberapa hal berikut:
+    \begin{enumerate}[label=\alph*.]
+        \item Penurunan SoC dan SoH baterai serta degradasi panel surya merupakan variabel yang saling memengaruhi dan dipengaruhi oleh suhu lingkungan, dengan hubungan yang umumnya tidak linier. Memantau dan mendiagnosis kondisi ini secara bersamaan memerlukan pemahaman mendalam terhadap keterkaitan antarvariabel tersebut. (Aspek A1)
+        \item Solusi tersusun atas banyak sub-sistem yang harus bekerja secara terpadu, yaitu akuisisi data sensor (tegangan, arus, dan suhu), evaluasi kondisi perangkat, mekanisme pengaman (\textit{interlocking}/\textit{fail-safe}), komunikasi data, dan antarmuka pemantauan. (Aspek A5)
+        \item Penyelesaian permasalahan memadukan berbagai disiplin ilmu, meliputi sistem ketenagalistrikan, elektronika dan instrumentasi, sistem tertanam, komunikasi data/IoT, pengolahan isyarat, serta analisis data untuk prediksi. (Aspek A6)
+        \item Anggaran yang tersedia terbatas. DTETI menyediakan dana maksimum Rp500.000,- per mahasiswa, sehingga solusi harus berupa \textit{prototype} yang pengujiannya tetap menggunakan konsep ilmiah agar ketercapaian solusi riilnya dapat dijamin. (Aspek A7)
+        \item Pemodelan penurunan kondisi baterai dan panel surya memerlukan pendekatan kuantitatif berbasis data historis yang perlu diinvestigasi lebih lanjut sesuai kemampuan tim. (Aspek A8)
+    \end{enumerate}
+
+    Dengan demikian, permasalahan teknis ini menyentuh sekurang-kurangnya kendala keselamatan, pemeliharaan (\textit{maintainability}), pembiayaan, fungsionalitas, dan keberlanjutan. Penyelesaiannya didukung oleh sejumlah mata kuliah dan praktikum yang telah ditempuh tim, sebagaimana diuraikan pada Subbab~\ref{subsec:Mata_Kuliah_dan_Kemampuan_yang_Mendukung}.
+
+    \subsection{Kendala-Kendala yang Perlu Dipertimbangkan}
+    \label{subsec:Kendala-Kendala_yang_Perlu_Dipertimbangkan}
+
+    Tujuan dari solusi yang dirancang adalah memungkinkan deteksi dini gangguan APILL tenaga surya sehingga pemeliharaan dapat dilakukan berdasarkan kondisi aktual perangkat. Mempertimbangkan kendala menjadi penting agar solusi tidak hanya unggul secara teknis, tetapi juga layak diterapkan di lapangan. Kendala-kendala tersebut dikelompokkan sebagai berikut:
+    \begin{enumerate}[label=\alph*.]
+        \item Ekonomi\\
+        Solusi harus mampu menurunkan biaya operasional pemeliharaan, antara lain dengan mengurangi frekuensi kunjungan teknisi yang tidak perlu dan menekan kerugian akibat kemacetan. 
+        \item Lingkungan\\
+        Solusi harus ramah lingkungan, tidak menambah limbah elektronik secara berlebihan, serta mendukung pemanfaatan energi terbarukan secara optimal melalui pemeliharaan yang lebih efisien.
+        \item Keselamatan\\
+        Solusi harus teruji aspek keselamatannya. Sistem harus beroperasi pada tegangan yang aman bagi teknisi dan pengguna jalan, serta memiliki mekanisme \textit{fail-safe} sehingga kegagalan komponen tidak menimbulkan kondisi berbahaya di persimpangan.
+        \item Hukum, Legalitas, dan Standar\\
+        Solusi harus mematuhi peraturan dan standar yang berlaku terkait APILL serta penggunaan spektrum komunikasi nirkabel pada pita yang legal (\textit{ISM band}), sehingga implementasinya tidak melanggar ketentuan perundang-undangan.
+    \end{enumerate}
+
+    \subsection{Mata Kuliah dan Kemampuan yang Mendukung}
+    \label{subsec:Mata_Kuliah_dan_Kemampuan_yang_Mendukung}
+
+    Penyelesaian \textit{Capstone Project} ini ditopang oleh empat mata kuliah inti yang kompetensinya digunakan secara langsung dalam perancangan, sebagai berikut.
+    \begin{enumerate}[label=\alph*.]
+        \item \textbf{IoT dan Embedded System}\\
+        Mata kuliah ini menjadi fondasi utama dalam mewujudkan \textit{smart control box} sebagai inti sistem. Dari sisi \textit{embedded system}, kompetensi yang digunakan mencakup perancangan program tertanam pada mikrokontroler yang berjalan secara periodik dan berkelanjutan, yaitu membaca sensor pada selang waktu tertentu dan menjalankan perlindungan kedaruratan (fail-safe) dasar secara lokal, sementara logika diagnosis lanjutan dieksekusi secara terpusat pada platform IoT. Pemahaman mengenai antarmuka komunikasi mikrokontroler dengan periferal, seperti pembacaan sensor melalui jalur digital, juga berasal dari mata kuliah ini. Dari sisi \textit{Internet of Things}, kompetensi yang digunakan adalah perancangan alur pengiriman data dari perangkat di lapangan menuju pusat pemantauan, termasuk konsep perangkat sebagai simpul tepi (\textit{edge node}), penggunaan protokol komunikasi yang ringan, serta penyajian data pada antarmuka pemantauan jarak jauh. Dengan kata lain, mata kuliah ini menyatukan kemampuan ``membuat perangkat berpikir sendiri'' dan ``membuat perangkat saling terhubung'', yang keduanya merupakan jantung dari sistem \textit{self-diagnose} ini.
+
+        \item \textbf{Teknik Kendali}\\
+        Mata kuliah ini mendasari cara sistem mengambil keputusan dan menjaga keselamatan operasinya. Sistem \textit{self-diagnose} pada hakikatnya bekerja layaknya sebuah pengendali pengawas (\textit{supervisory controller}): ia terus-menerus membandingkan kondisi aktual perangkat dengan kondisi acuan yang dianggap normal, lalu menentukan tindakan yang sesuai. Konsep umpan balik (\textit{feedback}) dari mata kuliah ini digunakan untuk memahami bagaimana keluaran sistem (status lampu, notifikasi) harus merespons perubahan masukan (kondisi baterai dan panel) secara tepat dan stabil. Selain itu, pemahaman mengenai logika berbasis kondisi (\textit{condition-based}) dan perancangan mekanisme pengaman (\textit{fail-safe}) sangat penting agar ketika terjadi gangguan kritis, sistem secara otomatis masuk ke kondisi paling aman, yaitu lampu berkedip, dan tidak menimbulkan bahaya di persimpangan. Kemampuan merancang respons yang tidak mudah berubah-ubah secara berlebihan ketika nilai terukur berada di sekitar ambang juga bersumber dari konsep kestabilan dalam mata kuliah ini.
+
+        \item \textbf{Metode Numeris}\\
+        Mata kuliah ini menyediakan cara berpikir komputasional untuk mengolah data yang bersifat diskret dan tidak ideal pada perangkat tepi. Estimasi SoC pada dasarnya memerlukan proses akumulasi arus terhadap waktu; karena data sensor diperoleh dalam bentuk cuplikan pada selang waktu tertentu, proses ini dijalankan melalui pendekatan numeris, bukan perhitungan analitik yang ideal. Pemahaman mengenai galat penghitungan dan akumulasinya dari mata kuliah ini membantu menjelaskan mengapa diperlukan koreksi berkala agar taksiran tidak menyimpang jauh. Selanjutnya, penilaian dan prediksi SoH memanfaatkan kompetensi pencocokan kurva (\textit{curve fitting}) terhadap data historis untuk menemukan kecenderungan penurunan kondisi baterai, serta kemampuan melakukan ekstrapolasi guna memperkirakan kapan kondisi tersebut mencapai ambang yang memerlukan tindakan. Dengan demikian, mata kuliah ini menjadi tulang punggung dari kemampuan sistem dalam mengubah data mentah menjadi taksiran kondisi dan prediksi yang dapat ditindaklanjuti.
+
+        \item \textbf{Penguatan dan Instrumentasi}\\
+        Mata kuliah ini mendasari kualitas data pada tahap paling awal, yaitu pengukuran. Keandalan seluruh proses diagnosis sangat bergantung pada ketelitian pembacaan besaran fisis, sehingga pemilihan sensor yang tepat untuk arus, tegangan, dan suhu beserta pemahaman karakteristik dan keterbatasannya menjadi sangat penting. Kompetensi mengenai penguatan dan pengondisian isyarat digunakan untuk memahami bagaimana isyarat listrik yang sangat kecil dari sensor perlu dikuatkan dan dirapikan terlebih dahulu agar dapat dibaca dengan andal oleh mikrokontroler. Selain itu, pemahaman tentang kalibrasi, ketelitian, dan sumber-sumber galat pengukuran dari mata kuliah ini memastikan bahwa nilai tegangan, arus, dan suhu yang menjadi masukan bagi estimasi SoC dan SoH benar-benar merepresentasikan kondisi nyata perangkat, bukan sekadar angka yang menyesatkan.
+    \end{enumerate}
+
+    \subsection{Usulan Solusi Potensial}
+    \label{subsec:Solusi Potensial}
+
+    Pendekatan pemeliharaan APILL tenaga surya yang ada saat ini umumnya bersifat korektif atau, pada upaya yang lebih maju, berupa pemeliharaan preventif terjadwal seperti hasil rekomendasi RCM yang menetapkan interval pengecekan baterai secara berkala~\cite{putri_rcm_2023}. Sebagian sistem lain menerapkan pemantauan pasif yang sekadar mengirimkan data parameter mentah tanpa melakukan diagnosis. Pendekatan korektif bersifat reaktif terhadap kerusakan yang sudah terjadi, pendekatan preventif terjadwal masih mensyaratkan inspeksi fisik manual secara periodik dan menimbulkan biaya tetap, sedangkan pemantauan pasif tetap membebani teknisi untuk menafsirkan data secara manual dan mengharuskan kunjungan ke lapangan untuk diagnosis awal. Celah (\textit{gap}) yang belum terjawab adalah ketiadaan kemampuan evaluasi mandiri yang dapat mengidentifikasi jenis gangguan secara spesifik sekaligus melaporkannya dari jarak jauh secara dini, sehingga pemeliharaan benar-benar bertumpu pada kondisi aktual perangkat tanpa bergantung pada inspeksi berkala maupun laporan masyarakat. Pendekatan berbasis kondisi yang bersifat prediktif diketahui mampu menekan waktu henti dan biaya pemeliharaan secara signifikan karena penanganan dilakukan hanya ketika perangkat benar-benar membutuhkannya~\cite{elkateb_pdm_2024}.
+
+    Berdasarkan celah tersebut, tim mengusulkan \textbf{Sistem \textit{Self-Diagnose} untuk Optimalisasi Manajemen Pemeliharaan Baterai APILL Tenaga Surya}. Solusi ini berupa \textit{prototype} yang mampu memantau kondisi aktual baterai (SoC dan SoH) serta kinerja panel surya, melakukan evaluasi mandiri untuk mengidentifikasi penyebab gangguan, dan mengirimkan notifikasi diagnosis secara \textit{real-time} kepada teknisi melalui antarmuka pemantauan. Target capaian yang ingin diraih bersifat terukur, yaitu menekan frekuensi inspeksi rutin baterai terjadwal menjadi nol kali, memangkas waktu respons awal gangguan menjadi kurang dari satu menit melalui notifikasi langsung ke \textit{dashboard} teknisi, menekan biaya operasional perawatan baterai melalui penggantian komponen berbasis prediksi, serta menurunkan frekuensi laporan aduan masyarakat menjadi kurang dari tiga kali per titik per bulan. Adapun pembahasan mengenai metode, algoritma, serta teknologi spesifik yang digunakan untuk mewujudkan target ini disajikan pada bab metodologi dan perancangan sistem.

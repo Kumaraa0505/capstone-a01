@@ -1,0 +1,114 @@
+\documentclass{DTETI_CP_C251}
+
+% Penambahan Package yang akan Digunakan
+\usepackage{graphicx}
+\usepackage{setspace}
+\usepackage{subfigure}
+\usepackage{array}
+\usepackage{indentfirst}
+\usepackage{titlesec}
+\usepackage{lipsum}
+\usepackage[utf8]{inputenc}
+\usepackage{multirow}
+\usepackage{multicol}
+\usepackage{caption}
+\usepackage{longtable} 
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usepackage{float}
+\usepackage{amssymb}
+\usetikzlibrary{shapes.geometric, arrows}
+
+% \usepackage[table,xcdraw]{xcolor}
+
+\bibliographystyle{plain} 
+\usepackage[numbers,sort&compress]{natbib}
+
+% ------------------------------------------------------------ %
+% Awal Dokumen
+\begin{document}
+
+% ------------------------------------------------------------ %
+% Data Capstone
+\input{Data_Capstone.tex}
+% ------------------------------------------------------------ %
+% Membuat Halaman Judul hingga Catatan Revisi Dokumen
+\maketitle
+
+% ------------------------------------------------------------ %
+% Isi Laporan
+
+% BAB 01 : Pengantar 
+\chapter{\uppercase{Pengantar}}
+\label{chap:Pengantar}
+\input{../Isi_Laporan/BAB_01.tex}
+
+% BAB 02 : Dasar Teori Pendukung 
+\chapter{\uppercase{Dasar Teori Pendukung}}
+\label{chap:Dasar_Teori_Pendukung}
+\input{../Isi_Laporan/BAB_02.tex}
+
+% BAB 03 : Analisis Studi Pustaka Kunci 
+\chapter{\uppercase{Analisis Studi Pustaka Kunci}}
+\label{chap:Analisis_Studi_Pustaka_Kunci}
+\input{../Isi_Laporan/BAB_03.tex}
+
+% BAB 04 : Pemodelan Permasalahan 
+\chapter{\uppercase{Pemodelan Permasalahan}}
+\label{chap:Pemodelan_Permasalahan}
+\input{../Isi_Laporan/BAB_04.tex}
+
+% BAB 05 : Pemilihan dan Pengembangan Metode 
+\chapter{\uppercase{Pemilihan dan Pengembangan Metode}}
+\label{chap:Pemilihan_dan_Pengembangan_Metode}
+\input{../Isi_Laporan/BAB_05.tex}
+
+
+% BAB 06 : Luaran dan Spesifikasi yang Diusulkan 
+\chapter{\uppercase{Luaran dan Spesifikasi yang Diusulkan}}
+\label{chap:Luaran_dan_Spesifikasi_yang_Diusulkan}
+\input{../Isi_Laporan/BAB_06.tex}
+
+% BAB 07 : Batasan Permasalahan 
+\chapter{\uppercase{Batasan Permasalahan}}
+\label{chap:Batasan_Permasalahan}
+\input{../Isi_Laporan/BAB_07.tex}
+
+% BAB 08 : Perancangan Umum Sistem 
+\chapter{\uppercase{Perancangan Umum Sistem}}
+\label{chap:Perancangan_Umum_Sistem}
+\input{../Isi_Laporan/BAB_08.tex}
+
+% BAB 09 : Rencana Anggaran dan Jadwal Kegiatan
+\chapter{\uppercase{Rencana Anggaran dan Jadwal Kegiatan}}
+\label{chap:RAB_JadwalKegiatan}
+\input{../Isi_Laporan/BAB_09.tex}
+
+% BAB 10 : Simulasi Pendahuluan 
+\chapter{\uppercase{Simulasi Pendahuluan}}
+\label{chap:Simulasi_Pendahuluan}
+\input{../Isi_Laporan/BAB_10.tex}
+
+% BAB 11 : Kesimpulan 
+\chapter{\uppercase{Kesimpulan}}
+\label{chap:Kesimpulan}
+\input{../Isi_Laporan/BAB_11.tex}
+
+% ------------------------------------------------------------ %
+% References
+
+\begin{thebibliography}{}
+
+    \input{Referensi.tex}
+
+\end{thebibliography}
+% ------------------------------------------------------------ %
+% Lampiran
+\appendix
+\input{Lampiran.tex}
+% ------------------------------------------------------------ %
+
+% Akhir Dokumen
+\end{document}

@@ -1,0 +1,87 @@
+% ================================================================
+% BAB 09 : RENCANA ANGGARAN DAN JADWAL KEGIATAN  --  VERSI 2 C-251
+% Capstone DTETI 2026, Kelas A, Kelompok 01 (C251)
+% ================================================================
+
+Bab ini memaparkan alokasi sumber daya untuk pelaksanaan Capstone, meliputi penguraian sub-tugas, rencana anggaran biaya, alokasi sumber daya manusia, serta jadwal pelaksanaan kegiatan.
+
+\section{Penguraian Sub-tugas}
+\label{sec:Penguraian_Subtugas}
+
+Untuk mencapai luaran akhir, pekerjaan diuraikan menjadi sub-tugas berikut: (a) studi literatur dan finalisasi perancangan; (b) pengadaan dan perakitan perangkat keras (\textit{smart control box}, sensor, modul lampu, dan panel simulasi gangguan); (c) pengembangan \textit{firmware} ESP32 untuk akuisisi sensor, \textit{fail-safe} lokal, dan pelaporan MQTT; (d) pengembangan skrip analitik dan \textit{Rule Engine} pada ThingsBoard untuk estimasi SoC/SoH, prediksi RUL, dan logika diagnosis, beserta \textit{dashboard} pemantauannya; (e) pengujian skenario gangguan dan kalibrasi; serta (f) evaluasi, perbaikan, dan penyusunan laporan. Sub-tugas tersebut dijalankan secara sebagian serial dan sebagian paralel sesuai jadwal pada Tabel~\ref{tab:Ch09_Gantt}.
+
+\section{Rencana Anggaran Biaya}
+\label{sec:Rencana_Anggaran_Biaya}
+
+Estimasi biaya pengadaan bahan dan komponen disajikan pada Tabel~\ref{tab:Ch09_RAB}. Anggaran disusun dengan mempertimbangkan batas dana yang disediakan DTETI, yaitu maksimum Rp500.000,00 per mahasiswa. Komponen yang telah tersedia di laboratorium atau telah dimiliki anggota tim (misalnya laptop) tidak dicantumkan.
+
+\begin{longtable}{|C{0.7cm}|L{5.2cm}|C{1.1cm}|R{2.2cm}|R{2.4cm}|}
+    \caption{Rencana Anggaran Biaya Pelaksanaan Capstone}
+    \label{tab:Ch09_RAB}
+    \vspace{-0.75em}\\
+    \hline
+        \textbf{No} & \textbf{Komponen} & \textbf{Jumlah} & \textbf{Harga Satuan} & \textbf{Total} \\
+    \hline
+    \endhead
+        1 & ESP32 DOIT DevKit V1 (38-pin) & 1 & Rp65.000 & Rp65.000 \\ \hline
+        2 & Modul sensor INA226 (jalur baterai \& jalur panel) & 2 & Rp45.000 & Rp90.000 \\ \hline
+        3 & Sensor suhu DS18B20 & 1 & Rp25.000 & Rp25.000 \\ \hline
+        4 & Modul GSM (SIM800L) + \textit{sim card} & 1 & Rp100.000 & Rp100.000 \\ \hline
+        5 & Baterai VRLA 12~V 7,2~Ah & 1 & Rp165.000 & Rp165.000 \\ \hline
+        6 & Panel surya 50 WP  & 1 & Rp500.000 & Rp500.000 \\ \hline
+        7 & \textit{Solar charge controller} (PWM) & 1 & Rp100.000 & Rp100.000 \\ \hline
+        8 & Modul konversi DC-DC (\textit{step-down}) & 1 & Rp20.000 & Rp20.000 \\ \hline
+        9 & Modul lampu 3 warna & 1 set & Rp100.000 & Rp100.000 \\ \hline
+        10 & Komponen panel simulasi gangguan (\textit{rheostat}, sakelar pemicu, kain peneduh) & 1 set & Rp100.000 & Rp100.000 \\ \hline
+        11 & \textit{Enclosure}/\textit{control box} & 1 & Rp200.000 & Rp200.000 \\ \hline
+        12 & PCB, kabel jumper, header, konektor & 1 set & Rp75.000 & Rp75.000 \\ \hline
+        13 & Tiang Lampu & 1 & Rp150.000 & Rp150.000 \\ \hline
+        14 & LCD 16x2 I2C & 1 & Rp30.000 & Rp30.000 \\ \hline
+        \multicolumn{4}{|r|}{\textbf{TOTAL}} & \textbf{Rp1.720.000} \\ \hline
+        
+        
+\end{longtable}
+
+\noindent Total estimasi anggaran sebesar Rp1.720.000 masih berada jauh di bawah pagu dana tim sebesar Rp3.000.000,00, sehingga proyek tetap layak secara pembiayaan.
+
+\section{Alokasi Sumber Daya Manusia}
+\label{sec:Alokasi_SDM}
+
+Pembagian tanggung jawab di antara anggota tim disajikan pada Tabel~\ref{tab:Ch09_SDM}.
+
+\begin{longtable}{|L{4.6cm}|L{7.8cm}|}
+    \caption{Alokasi Sumber Daya Manusia}
+    \label{tab:Ch09_SDM}
+    \vspace{-0.75em}\\
+    \hline
+        \textbf{Anggota} & \textbf{Tanggung Jawab Utama} \\
+    \hline
+    \endhead
+        Kumara Ariella Wardana (Ketua) & Koordinasi tim, integrasi sistem, dan logika diagnosis \textit{fail-safe}. \\ \hline
+        Christopher Melvin Yovian & Perancangan dan perakitan perangkat keras (\textit{smart control box}, sensor, dan catu daya). \\ \hline
+        Gabriel Silalahi & Pengembangan skrip analitik dan \textit{Rule Engine} pada ThingsBoard untuk estimasi SoC (\textit{Coulomb counting} + OCV), penilaian SoH dari resistansi internal, prediksi RUL via ekstrapolasi tren, dan logika diagnosis. \\ \hline
+        Yosefina Bakhita Citra P.N. & Pengembangan \textit{firmware} ESP32 (akuisisi sensor dan \textit{fail-safe} lokal), pengembangan \textit{dashboard} ThingsBoard, serta pengujian skenario gangguan. \\ \hline
+\end{longtable}
+
+\section{Jadwal Pelaksanaan Kegiatan}
+\label{sec:Jadwal_Pelaksanaan}
+
+Rencana pelaksanaan kegiatan disusun dalam bentuk \textit{Gantt chart} selama empat bulan, yaitu Agustus hingga November, sebagaimana ditunjukkan pada Tabel~\ref{tab:Ch09_Gantt}.
+
+{\renewcommand{\arraystretch}{1.3}
+\begin{longtable}{|L{6.0cm}|c|c|c|c|}
+    \caption{Jadwal Pelaksanaan Kegiatan}
+    \label{tab:Ch09_Gantt}
+    \vspace{-0.75em}\\
+    \hline
+        \textbf{Tahap Kegiatan} & \textbf{Agt} & \textbf{Sep} & \textbf{Okt} & \textbf{Nov} \\
+    \hline
+    \endhead
+        Studi literatur \& finalisasi rancangan & \cellcolor{black!65} & & & \\ \hline
+        Pengadaan \& perakitan perangkat keras & \cellcolor{black!65} & \cellcolor{black!65} & & \\ \hline
+        Pengembangan \textit{firmware} ESP32 (akuisisi \& \textit{fail-safe}) & & \cellcolor{black!65} & \cellcolor{black!65} & \\ \hline
+        Skrip analitik ThingsBoard (SoC/SoH, diagnosis) \& \textit{dashboard} & & \cellcolor{black!65} & \cellcolor{black!65} & \\ \hline
+        Pengujian skenario gangguan \& kalibrasi & & & \cellcolor{black!65} & \cellcolor{black!65} \\ \hline
+        Evaluasi \& perbaikan & & & & \cellcolor{black!65} \\ \hline
+        Penyusunan laporan \& dokumentasi & & & \cellcolor{black!65} & \cellcolor{black!65} \\ \hline
+\end{longtable}}

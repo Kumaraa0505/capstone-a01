@@ -1,0 +1,169 @@
+% ================================================================
+% BAB 08 : PERANCANGAN UMUM SISTEM  --  VERSI 2 C-251
+% Capstone DTETI 2026, Kelas A, Kelompok 01 (C251)
+% (Diagram dibuat dengan TikZ; tidak memerlukan berkas gambar eksternal)
+% ================================================================
+
+Bab ini menyajikan perancangan umum sistem \textit{self-diagnose} APILL tenaga surya secara menyeluruh, mulai dari arsitektur sistem, perancangan perangkat keras, perancangan perangkat lunak (\textit{firmware}), hingga arsitektur komunikasi dan pemantauan. Perancangan ini merupakan perwujudan teknis dari metode pada Bab 5 dan spesifikasi pada Bab 6.
+
+\section{Arsitektur Umum Sistem}
+\label{sec:Arsitektur_Umum_Sistem}
+
+Secara umum, sistem tersusun atas subsistem energi (panel surya, \textit{solar charge controller}, dan baterai), subsistem akuisisi data (mikrokontroler), subsistem pemrosesan dan pengambilan keputusan (ThingsBoard), subsistem keluaran (modul lampu), serta subsistem komunikasi dan pemantauan (jaringan seluler dan \textit{dashboard}). Hubungan antarsubsistem ditunjukkan pada Gambar~\ref{fig:Ch08_BlockDiagram} yang kemudian disajikan pula dalam gambaran arsitektur sistem dari solusi yang ditawarkan pada Gambar ~\ref{fig:Ch8_Arsitektur Solusi}
+
+\begin{figure}[!ht]
+    \centering
+    \resizebox{\textwidth}{!}{%
+    \begin{tikzpicture}[>=latex, font=\small, line width=0.6pt,
+        energy/.style={rectangle, rounded corners=3pt, draw=orange!70!black, fill=orange!10, align=center, font=\small, minimum width=2.2cm, minimum height=1.1cm, inner sep=4pt},
+        sensor/.style={rectangle, rounded corners=3pt, draw=teal!70!black, fill=teal!10, align=center, font=\small, minimum width=2.2cm, minimum height=1.1cm, inner sep=4pt},
+        proc/.style={rectangle, rounded corners=3pt, draw=blue!70!black, fill=blue!10, align=center, font=\small, minimum width=5.0cm, minimum height=1.5cm, inner sep=5pt},
+        io/.style={rectangle, rounded corners=3pt, draw=black!55, fill=black!08, align=center, font=\small, minimum width=2.2cm, minimum height=1.1cm, inner sep=4pt},
+        comm/.style={rectangle, rounded corners=3pt, draw=violet!70!black, fill=violet!10, align=center, font=\small, minimum width=2.4cm, minimum height=1.1cm, inner sep=4pt},
+        lbl/.style={font=\scriptsize, fill=white, inner sep=2.5pt}]
+        % Row 1: Energy chain with inline current sensors
+        \node[energy] (pv)   at (0,    3.0) {Panel\\Surya};
+        \node[sensor] (inaP) at (2.8,  3.0) {INA226 \#2\\(panel)};
+        \node[energy] (scc)  at (5.6,  3.0) {SCC\\(PWM)};
+        \node[energy] (bat)  at (8.4,  3.0) {Baterai\\VRLA 12 V};
+        \node[sensor] (inaB) at (11.2, 3.0) {INA226 \#1\\(baterai)};
+        % Temperature sensor below battery (thermal contact)
+        \node[sensor] (ds)   at (8.4,  1.0) {DS18B20\\(suhu baterai)};
+        % Center: ESP32
+        \node[proc]   (esp)  at (5.6, -1.7) {ESP32 \,---\, \textit{Smart Control Box}\\Akuisisi sensor \& \textit{fail-safe} lokal};
+        % Bottom row: Output & Communication
+        \node[io]     (led)  at (0,   -4.5) {Modul Lampu\\ (LED)};
+        \node[comm]   (gsm)  at (3.7, -4.5) {Modul GSM};
+        \node[comm]   (tb)   at (7.5, -4.5) {ThingsBoard\\Skrip analitik \&\\\textit{dashboard}};
+        \node[io]     (tek)  at (11.2,-4.5) {Teknisi};
+        % Energy chain (orange, slightly thicker)
+        \draw[->, line width=1pt, draw=orange!70!black] (pv)   -- (inaP);
+        \draw[->, line width=1pt, draw=orange!70!black] (inaP) -- (scc);
+        \draw[->, line width=1pt, draw=orange!70!black] (scc)  -- (bat);
+        \draw[->, line width=1pt, draw=orange!70!black] (bat)  -- (inaB);
+        % Thermal contact (dashed)
+        \draw[dashed, draw=teal!60!black] (bat.south) -- node[lbl,pos=0.5]{kontak termal} (ds.north);
+        % Sensor data to ESP32 (inaB routed around DS via right side)
+        \draw[->] (inaP.south) -- node[lbl,pos=0.65]{$V_p, I_p$} (esp.north west);
+        \draw[->] (ds.south) -- node[lbl,pos=0.55]{$T_b$} (esp.east);
+        \draw[->] (inaB.east) -- ++(0.5,0) |- node[lbl,pos=0.25]{$V_b, I_b$} (esp.east);
+        % ESP32 outputs
+        \draw[->] (esp.south west) -- node[lbl,pos=0.55]{kendali lampu} (led.north);
+        \draw[->] (esp.south)      -- node[lbl,pos=0.5]{MQTT}            (gsm.north);
+        % Communication chain
+        \draw[->, line width=0.8pt, draw=violet!70!black] (gsm) -- node[lbl,pos=0.5]{seluler}    (tb);
+        \draw[->, line width=0.8pt, draw=violet!70!black] (tb)  -- node[lbl,pos=0.5]{notifikasi} (tek);
+    \end{tikzpicture}}
+    \caption{Diagram blok umum sistem \textit{self-diagnose} APILL tenaga surya}
+    \label{fig:Ch08_BlockDiagram}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{Ch8_Arsitektur Solusi.png}
+    \caption{Arsitektur sistem \textit{self-diagnose} APILL tenaga surya}
+    \label{fig:Ch8_Arsitektur Solusi}
+\end{figure}
+
+
+Aliran energi dimulai dari panel surya yang melewati \textit{solar charge controller} (SCC) untuk memuati baterai. Arus dan tegangan dipantau pada dua titik, yaitu jalur panel (INA226 \#2) dan jalur baterai (INA226 \#1), sementara suhu baterai dibaca oleh DS18B20. Seluruh data dikumpulkan oleh ESP32, yang sekaligus menjalankan mekanisme \textit{fail-safe} lokal saat tegangan keluar dari rentang aman, lalu data tersebut dikirim melalui modul GSM ke ThingsBoard. Pada ThingsBoard, skrip analitik melakukan estimasi SoC, penilaian SoH, prediksi RUL, dan evaluasi diagnosis, kemudian \textit{Rule Engine} memicu notifikasi yang ditampilkan di \textit{dashboard} teknisi.
+
+\section{Perancangan Perangkat Keras}
+\label{sec:Perancangan_Perangkat_Keras}
+
+Inti perangkat keras adalah \textit{smart control box} berbasis ESP32 DOIT DevKit V1 (38-pin). Pengukuran arus dan tegangan dilakukan oleh dua modul INA226 melalui antarmuka I\textsuperscript{2}C, masing-masing pada jalur baterai dan jalur panel surya dengan alamat I\textsuperscript{2}C berbeda sehingga dapat berbagi satu bus. Pengukuran suhu baterai menggunakan DS18B20 melalui antarmuka 1-Wire dengan resistor \textit{pull-up} 4,7~k$\Omega$ pada jalur data. Pengiriman data ke pusat pemantauan menggunakan modul GSM melalui antarmuka UART. Keluaran berupa modul lampu tiga warna dikendalikan melalui pin GPIO. Panel simulasi gangguan terdiri atas beban variabel (\textit{rheostat}) untuk skenario gangguan kelistrikan dan satu sakelar pemicu mode uji untuk skenario degradasi baterai (perangkat lunak); skenario penurunan kinerja panel dan suhu berlebih dibangkitkan langsung pada sensornya secara fisik, yaitu menutup sebagian permukaan panel dengan kain dan mendekatkan sumber panas ke DS18B20, sehingga tidak memerlukan jalur masukan tambahan ke ESP32. Pemetaan koneksi pin yang bersifat indikatif ditunjukkan pada Tabel~\ref{tab:Ch08_PinMapping}.
+
+\begin{longtable}{|L{3.2cm}|L{3.3cm}|L{4.0cm}|L{2.0cm}|}
+    \caption{Pemetaan Koneksi Pin (Indikatif)}
+    \label{tab:Ch08_PinMapping}
+    \vspace{-0.75em}\\
+    \hline
+    \textbf{Komponen} &
+    \textbf{Pin Komponen} &
+    \textbf{Kebutuhan Pin ESP32} &
+    \textbf{Antarmuka} \\
+    \hline
+    \endhead
+
+    INA226 \#1 (baterai)
+    & SDA, SCL, VCC, GND
+    & 2 pin I$^2$C (bersama \#2 dan LCD) + 3V3
+    & I$^2$C (0x40)
+    \\ \hline
+
+    INA226 \#2 (panel)
+    & SDA, SCL, VCC, GND
+    & 2 pin I$^2$C (bersama \#1 dan LCD) + 3V3
+    & I$^2$C (0x41)
+    \\ \hline
+
+    DS18B20
+    & DATA, VCC, GND
+    & 1 pin GPIO (1-Wire) + 3V3
+    & 1-Wire
+    \\ \hline
+
+    Modul GSM
+    & TX, RX, VCC, GND
+    & 2 pin UART (TX, RX) + 5V
+    & UART
+    \\ \hline
+
+    LCD 16$\times$2 I2C
+    & SDA, SCL, VCC, GND
+    & 2 pin I$^2$C (bersama INA226) + 5V
+    & I$^2$C
+    \\ \hline
+
+    LED merah, kuning, hijau
+    & Anoda (via resistor)
+    & 3 pin GPIO keluaran
+    & GPIO keluaran
+    \\ \hline
+
+    Pemicu mode uji (skenario degradasi)
+    & Sakelar pemicu
+    & 1 pin GPIO masukan
+    & GPIO masukan
+    \\ \hline
+
+\end{longtable}
+
+\section{Perancangan Perangkat Lunak (\textit{Firmware})}
+\label{sec:Perancangan_Firmware}
+
+Perangkat lunak sistem terbagi menjadi dua bagian sesuai arsitektur pada Bab 5, yaitu \textit{firmware} pada ESP32 di sisi perangkat tepi dan skrip analitik pada platform ThingsBoard di sisi server.
+
+\textit{Firmware} pada ESP32 menjalankan siklus kerja periodik yang ringkas, yaitu membaca seluruh sensor, memeriksa apakah tegangan baterai keluar dari rentang aman (untuk memicu mode \textit{fail-safe} berupa lampu berkedip secara lokal), kemudian menerbitkan data mentah ke \textit{broker} MQTT melalui modul GSM. Diagram alir kerja \textit{firmware} ditunjukkan pada Gambar~\ref{fig:Ch08_Flowchart}.
+
+\begin{figure}[!ht]
+    \centering
+    \resizebox{0.7\textwidth}{!}{%
+    \begin{tikzpicture}[>=latex, line width=0.6pt,
+        startstop/.style={rectangle, rounded corners=4pt, draw=teal!65!black, fill=teal!12, align=center, font=\small, minimum width=3.6cm, minimum height=0.95cm, inner sep=5pt},
+        proc/.style={rectangle, draw=blue!65!black, fill=blue!08, align=center, font=\small, text width=5.2cm, minimum height=1.2cm, inner sep=6pt},
+        dec/.style={diamond, draw=orange!75!black, fill=orange!14, align=center, font=\small, aspect=2.4, inner sep=5pt, text width=2.6cm},
+        act/.style={rectangle, draw=red!60!black, fill=red!08, align=center, font=\small, text width=4.6cm, minimum height=1.2cm, inner sep=6pt},
+        lbl/.style={font=\scriptsize, fill=white, inner sep=2.5pt}]
+        \node[startstop] (start) at (0,0)       {Mulai};
+        \node[proc]      (acq)   at (0,-2.0)    {Akuisisi $V_b$, $I_b$, $V_p$, $I_p$, $T_b$};
+        \node[dec]       (chk)   at (0,-4.3)    {$V_b$ di luar\\rentang aman?};
+        \node[act]       (fs)    at (6.5,-4.3)  {Aktifkan mode \textit{fail-safe} (lampu berkedip)};
+        \node[proc]      (pub)   at (0,-6.8)    {Terbitkan data mentah via MQTT (jaringan seluler/GSM)};
+        \draw[->] (start) -- (acq);
+        \draw[->] (acq)   -- (chk);
+        \draw[->] (chk)   -- node[lbl,pos=0.5]{ya} (fs);
+        \draw[->] (chk)   -- node[lbl,pos=0.5]{tidak} (pub);
+        \draw[->] (fs)    |- (pub);
+        \draw[->] (pub.west) -- (-4.2,-6.8) -- node[lbl,pos=0.5]{ulangi} (-4.2,-2.0) -- (acq.west);
+    \end{tikzpicture}}
+    \caption{Diagram alir kerja \textit{firmware} ESP32}
+    \label{fig:Ch08_Flowchart}
+\end{figure}
+
+Pemrosesan lanjutan dilakukan oleh skrip analitik pada ThingsBoard, yang menerima data mentah dari ESP32 dan menjalankan langkah-langkah berikut: (i) estimasi SoC menggunakan \textit{Coulomb counting} dengan koreksi OCV, (ii) penilaian SoH dari resistansi internal sekaligus prediksi RUL via ekstrapolasi tren menggunakan regresi, dan (iii) evaluasi pola anomali untuk menghasilkan diagnosis sesuai tabel pemetaan pada Bab 4. Hasil evaluasi disalurkan ke \textit{Rule Engine} untuk memicu notifikasi atau alarm bagi teknisi.
+
+\section{Perancangan Komunikasi dan \textit{Dashboard}}
+\label{sec:Perancangan_Komunikasi_Dashboard}
+
+Data mentah dari sensor (tegangan, arus, dan suhu) dikirim dari ESP32 sebagai \textit{publisher} MQTT menuju platform ThingsBoard melalui modul GSM yang memanfaatkan jaringan seluler. Penggunaan modul GSM dipilih karena APILL di lapangan umumnya berada jauh dari infrastruktur jaringan tetap, sehingga konektivitas seluler lebih sesuai untuk penerapan nyata. Pada ThingsBoard, skrip analitik menjalankan estimasi SoC, penilaian SoH dari resistansi internal, prediksi RUL via ekstrapolasi tren, dan evaluasi pola diagnosis; \textit{Rule Engine} kemudian memetakan hasilnya ke notifikasi atau alarm bagi teknisi, sementara \textit{dashboard} menampilkan keseluruhan besaran secara real-time. Arsitektur komunikasi semacam ini, yaitu mikrokontroler sebagai \textit{publisher} MQTT yang terhubung ke ThingsBoard dengan \textit{dashboard} dan alarm, telah terbukti dapat diterapkan secara real-time dan berbiaya rendah pada sistem pemantauan fotovoltaik dan baterai~\cite{aghenta_scada_2020}. Dengan rancangan ini, teknisi dapat memantau kondisi APILL dan menerima diagnosis gangguan dari jarak jauh, sehingga kunjungan ke lapangan hanya dilakukan ketika benar-benar diperlukan.

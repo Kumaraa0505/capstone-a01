@@ -1,0 +1,108 @@
+% ================================================================
+% BAB 05 : PEMILIHAN DAN PENGEMBANGAN METODE  --  VERSI 2 C-251
+% Capstone DTETI 2026, Kelas A, Kelompok 01 (C251)
+% ================================================================
+
+Bab ini mengembangkan metode alternatif menjadi rancangan algoritmik yang konkret dan siap diimplementasikan, dengan mengacu pada pemodelan permasalahan serta mempertimbangkan aspek teknis dan kendala yang telah diuraikan pada Subbab~\ref{subsec:Penjabaran_Masalah_Umum_Menjadi_Masalah_Teknis} dan Subbab~\ref{subsec:Kendala-Kendala_yang_Perlu_Dipertimbangkan}.
+
+\section{Ringkasan Solusi Terpilih}
+\label{sec:Ringkasan_Solusi_Terpilih}
+
+
+Berdasarkan tiga alternatif yang dibahas pada Subbab ~\ref{sec:Preventif_Terjadwal},~\ref{sec:Pemantauan_Pasif} dan ~\ref{sec:Self-Diagnose_Prediktif} , \textit{self-diagnose} prediktif dipilih sebagai solusi yang paling sesuai untuk menjawab permasalahan pemeliharaan APILL tenaga surya. Hasil pemodelan pada Subbab~\ref{sec:Analisis_dan_Pemilihan_Solusi} menunjukkan bahwa solusi ini memperoleh nilai fungsi objektif tertinggi sebesar 4,35, dibandingkan pemeliharaan preventif terjadwal sebesar 1,75 dan pemantauan pasif sebesar 3,00.
+
+Pemilihan \textit{self-diagnose} prediktif didasarkan pada kemampuannya memberikan respons yang lebih cepat melalui evaluasi kondisi dan notifikasi dini, mengurangi ketergantungan terhadap inspeksi rutin, menekan kebutuhan kunjungan lapangan secara periodik, serta mengurangi potensi munculnya aduan masyarakat melalui deteksi gangguan lebih awal. Berbeda dengan pemantauan pasif yang hanya menyajikan data untuk ditafsirkan oleh teknisi, solusi ini melakukan evaluasi kondisi secara mandiri sehingga informasi yang dikirimkan dapat digunakan sebagai dasar tindakan pemeliharaan.
+
+Untuk merealisasikan solusi tersebut, sistem perlu mampu mengestimasi kondisi baterai, mendeteksi gangguan, memprediksi kebutuhan pemeliharaan, dan melaporkan hasil evaluasi kepada teknisi dari jarak jauh. Metode dan algoritma yang digunakan untuk memenuhi fungsi tersebut dikembangkan pada subbab berikutnya.
+
+\section{Pengembangan Algoritma Estimasi SoC}
+\label{sec:Algoritma_SoC}
+
+Algoritma estimasi SoC mengembangkan persamaan \textit{Coulomb counting} diskret pada Subbab ~\ref{subsec:Model_SoC} dengan menambahkan mekanisme kalibrasi ulang berbasis OCV untuk menekan akumulasi galat. Kalibrasi dipicu ketika baterai berada pada kondisi mendekati setimbang, yaitu ketika besar arus berada di bawah ambang $I_{\mathrm{idle}}$ selama selang waktu tertentu. Rancangan algoritmanya ditunjukkan pada Algoritme~\ref{algo:soc}.
+
+\begin{algorithm}[!ht]
+    \caption{Estimasi SoC (\textit{Coulomb counting} + koreksi OCV)}
+    \label{algo:soc}
+    \begin{algorithmic}[1]
+        \Require $V_b(k)$, $I(k)$, $C_n$, $\eta_c$, $\Delta t$, $I_{\mathrm{idle}}$
+        \Ensure $\widehat{\mathrm{SoC}}(k)$
+        \State Baca $V_b(k)$ dan $I(k)$ dari sensor
+        \State $\widehat{\mathrm{SoC}}(k) \gets \widehat{\mathrm{SoC}}(k-1) - \dfrac{\eta_c\, I(k)\, \Delta t}{C_n}$ \Comment{integrasi arus}
+        \If{$|I(k)| < I_{\mathrm{idle}}$ selama $\tau_{\mathrm{rest}}$}
+            \State $\widehat{\mathrm{SoC}}(k) \gets f_{\mathrm{OCV}}\big(V_b(k)\big)$ \Comment{kalibrasi ulang via OCV}
+        \EndIf
+        \State \Return $\widehat{\mathrm{SoC}}(k)$
+    \end{algorithmic}
+\end{algorithm}
+
+\section{Pengembangan Algoritma Estimasi dan Prediksi SoH}
+\label{sec:Algoritma_SoH}
+
+Penilaian SoH dikembangkan dari metode resistansi internal pada Subbab~\ref{subsec:Model_SoH}. Pada setiap pembaruan, resistansi internal ditaksir dari respons tegangan terhadap perubahan arus terukur, lalu SoH dihitung dari kenaikan resistansi tersebut. Nilai SoH dihimpun secara berkala sehingga membentuk tren; koefisien tren ini diperbarui menggunakan metode kuadrat terkecil untuk memprediksi sisa umur pakai (\textit{Remaining Useful Life}, RUL) dengan menyelesaikan ambang SoH minimum, sebagaimana dirumuskan pada Subbab~\ref{subsec:Prediksi_Waktu_Pemeliharaan}. Rancangan algoritmanya ditunjukkan pada Algoritme~\ref{algo:soh}.
+
+\begin{algorithm}[!ht]
+    \caption{Penilaian SoH (resistansi internal) dan Prediksi RUL}
+    \label{algo:soh}
+    \begin{algorithmic}[1]
+        \Require $R_{\mathrm{baru}}$, $R_{\mathrm{eol}}$, $\mathrm{SoH}_{\mathrm{th}}$, riwayat $\{(k_i, \mathrm{SoH}_i)\}$
+        \Ensure $\widehat{\mathrm{SoH}}(k)$, $\mathrm{RUL}(k)$
+        \State Taksir resistansi internal $R(k)$ dari respons tegangan terhadap perubahan arus
+        \State $\widehat{\mathrm{SoH}}(k) \gets \dfrac{R_{\mathrm{eol}} - R(k)}{R_{\mathrm{eol}} - R_{\mathrm{baru}}} \times 100\%$
+        \State Tambahkan $(k, \widehat{\mathrm{SoH}}(k))$ ke riwayat
+        \State Hitung koefisien $\mathrm{SoH}_0$ dan $\gamma$ dari riwayat dengan kuadrat terkecil
+        \State $k_{\mathrm{th}} \gets \dfrac{\mathrm{SoH}_0 - \mathrm{SoH}_{\mathrm{th}}}{\gamma}$
+        \State $\mathrm{RUL}(k) \gets k_{\mathrm{th}} - k$
+        \State \Return $\widehat{\mathrm{SoH}}(k)$, $\mathrm{RUL}(k)$
+    \end{algorithmic}
+\end{algorithm}
+
+\section{Pengembangan Logika Diagnosis dan \textit{Fail-safe}}
+\label{sec:Logika_Diagnosis_dan_Fail-safe}
+\label{sec:Algoritma_Diagnosis}
+
+Logika diagnosis mengembangkan model deteksi anomali berbasis ambang pada Subbab~\ref{sec:Pemodelan_Deteksi_Anomali}. Untuk setiap besaran terpantau, sistem mengevaluasi indikator anomali, lalu memetakan pola indikator beserta nilai SoC dan SoH menjadi jenis gangguan spesifik sesuai tabel pemetaan diagnosis pada Bab 4. Bila terdeteksi kondisi kritis yang membahayakan, sistem segera masuk ke mode aman (\textit{fail-safe}) berupa kondisi lampu berkedip; bila tidak, sistem hanya mengirim notifikasi diagnosis kepada teknisi. Rancangan logikanya ditunjukkan pada Algoritme~\ref{algo:diagnosis}.
+
+\begin{algorithm}[!ht]
+    \caption{Logika Diagnosis dan \textit{Fail-safe}}
+    \label{algo:diagnosis}
+    \begin{algorithmic}[1]
+        \Require $\mathbf{x}(k)$, $\widehat{\mathrm{SoC}}(k)$, $\widehat{\mathrm{SoH}}(k)$, rentang normal tiap besaran
+        \Ensure status sistem $s(k)$ dan notifikasi
+        \State Hitung indikator anomali $\delta_x(k)$ untuk tiap besaran
+        \If{terdapat kondisi kritis (mis. tegangan di luar rentang aman)}
+            \State $s(k) \gets$ \textsc{FailSafe}; aktifkan mode \textit{flashing}
+        \ElsIf{$\sum_x \delta_x(k) > 0$ atau $\widehat{\mathrm{SoH}}(k) < \mathrm{SoH}_{\mathrm{th}}$}
+            \State Petakan pola anomali (arus pengisian panel, V/I baterai, SoH, dan suhu) menjadi jenis gangguan sesuai tabel diagnosis pada Bab 4
+            \State $s(k) \gets$ \textsc{Gangguan}; kirim notifikasi diagnosis ke teknisi
+        \Else
+            \State $s(k) \gets$ \textsc{Normal}
+        \EndIf
+        \State \Return $s(k)$
+    \end{algorithmic}
+\end{algorithm}
+
+\section{Integrasi dan Alur Kerja Sistem}
+\label{sec:Integrasi_Sistem}
+
+Ketiga algoritma di atas terdistribusi pada dua lapisan sistem, sesuai pembagian peran. Lapisan perangkat tepi diwakili oleh mikrokontroler ESP32, sedangkan lapisan platform IoT diwakili oleh ThingsBoard. Distribusi tugasnya sebagai berikut.
+\begin{enumerate}
+    \item \textbf{Pada mikrokontroler (ESP32) di lapangan:}
+    \begin{enumerate}[label=\alph*.]
+        \item akuisisi data sensor secara periodik (tegangan, arus, suhu baterai serta parameter panel surya);
+        \item pemeriksaan kondisi kritis tegangan secara lokal dan pemicuan mekanisme \textit{fail-safe} (lampu berkedip) ketika tegangan keluar dari rentang aman;
+        \item publikasi data mentah ke \textit{broker} MQTT.
+    \end{enumerate}
+    \item \textbf{Pada platform ThingsBoard:}
+    \begin{enumerate}[label=\alph*.]
+        \item eksekusi Algoritme~\ref{algo:soc} untuk estimasi SoC;
+        \item eksekusi Algoritme~\ref{algo:soh} untuk penilaian SoH dan prediksi RUL secara berkala;
+        \item eksekusi Algoritme~\ref{algo:diagnosis} (di luar bagian \textit{fail-safe} tegangan kritis) untuk evaluasi diagnosis dan penentuan status sistem;
+        \item pemicuan notifikasi atau alarm melalui \textit{Rule Engine}, serta penyajian data pada \textit{dashboard}.
+    \end{enumerate}
+\end{enumerate}
+Pembagian ini menempatkan tindakan keselamatan yang harus cepat dan deterministik (\textit{fail-safe}) tetap di sisi perangkat tepi agar tidak bergantung pada konektivitas, sedangkan komputasi estimasi dan diagnosis dipusatkan di ThingsBoard agar mikrokontroler tetap ringan dan algoritma mudah dipelihara serta dimodifikasi. Dengan alur ini, keputusan pemeliharaan tidak lagi bergantung pada inspeksi terjadwal, melainkan pada kondisi aktual dan prediksi yang dihasilkan sistem.
+
+\section{Penyesuaian Metode terhadap Kendala}
+\label{sec:Penyesuaian_Kendala}
+
+Pengembangan metode di atas disesuaikan dengan kendala yang telah diidentifikasi. Dari sisi pembiayaan, pemilihan \textit{Coulomb counting} dengan koreksi OCV untuk SoC, pengukuran resistansi internal untuk SoH, serta regresi linier sebagai alat ekstrapolasi tren menjaga beban komputasi tetap ringan, baik pada mikrokontroler yang hanya menjalankan akuisisi sensor dan \textit{fail-safe} lokal, maupun pada \textit{Rule Engine} dan skrip analitik di ThingsBoard yang menjalankan estimasi dan diagnosis, sehingga keseluruhan sistem dapat dibangun dalam batas anggaran prototipe. Dari sisi keselamatan, penyertaan mekanisme \textit{fail-safe} pada mikrokontroler memastikan bahwa kegagalan komponen maupun terputusnya konektivitas tidak menimbulkan kondisi berbahaya di persimpangan. Dari sisi pemeliharaan dan operasional, kemampuan prediksi RUL dan pelaporan jarak jauh menekan jumlah kunjungan yang tidak perlu serta memangkas waktu respons awal terhadap gangguan. Adapun dari sisi hukum dan legalitas, komunikasi data dirancang menggunakan pita frekuensi yang legal. Dengan demikian, metode yang dikembangkan tidak hanya unggul secara teknis, tetapi juga layak diterapkan dalam batasan yang ada.
