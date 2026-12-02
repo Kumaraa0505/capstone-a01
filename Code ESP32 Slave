@@ -44,7 +44,7 @@ bool inaOk = false;
 
 // Shunt modul INA226 umum = R100 (0,1 ohm). Samakan dengan modul di master.
 const float SHUNT_OHM  = 0.1;
-const float ARUS_MAX_A = 1.3;
+const float ARUS_MAX_A = 0.8;
 
 // Kalibrasi tegangan panel (bandingkan dengan multimeter):
 //   tegangan_dikirim = tegangan_INA226 - KOREKSI_TEGANGAN_PANEL
