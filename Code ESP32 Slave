@@ -22,13 +22,47 @@
 #define LED_PIN  8      // LED bawaan Super Mini, aktif LOW
 
 
+// ---------------- 3. INA226 panel ----------------
+INA226_WE inaPanel = INA226_WE(0x40);
+bool inaOk = false;
 
+// Shunt modul INA226 umum = R100 (0,1 ohm). Samakan dengan modul di master.
+const float SHUNT_OHM  = 0.1;
+const float ARUS_MAX_A = 1.3;
+
+// Kalibrasi tegangan panel (bandingkan dengan multimeter):
+//   tegangan_dikirim = tegangan_INA226 - KOREKSI_TEGANGAN_PANEL
+const float KOREKSI_TEGANGAN_PANEL = 0.0;
+
+// ---------------- 4. Timing ----------------
+const unsigned long SAMPLE_MS = 200;    // baca INA226
+const unsigned long REINIT_MS = 5000;   // coba ulang init kalau INA hilang
 
 unsigned long lastSample = 0, lastKirim = 0, lastReinit = 0;
+double   sumV = 0, sumI = 0;
+uint16_t nSampel = 0, nGagal = 0;
 
 // =====================================================================
+bool initINA() {
+  if (!inaPanel.init()) return false;
+  inaPanel.setResistorRange(SHUNT_OHM, ARUS_MAX_A);
+  inaPanel.setAverage(INA226_AVERAGE_64);            // halus, panel berubah pelan
+  inaPanel.setConversionTime(INA226_CONV_TIME_1100); // ~140 ms per data
+  return true;
+}
 
 
+void sampelPanel() {
+  if (!inaOk) return;
+  inaPanel.readAndClearFlags();
+  float v = inaPanel.getBusVoltage_V() - KOREKSI_TEGANGAN_PANEL;
+  float i = inaPanel.getCurrent_mA() / 1000.0;
+
+  // Error I2C = kabel/INA226 bermasalah, sampel ini dibuang
+  if (inaPanel.getI2cErrorCode() != 0) { nGagal++; return; }
+
+  sumV += v; sumI += i; nSampel++;
+}
 
 
 // =====================================================================
