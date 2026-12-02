@@ -1,4 +1,3 @@
-
 #define TINY_GSM_MODEM_SIM800
 #define TINY_GSM_RX_BUFFER 1024
 
@@ -30,11 +29,39 @@
 //    Data dipakai hanya kalau kode paket cocok dan umurnya < 5 s.
 // =====================================================================
 
+// 1. Konfigurasi Server & SIM800L
+const char* TB_SERVER      = "thingsboard.cloud";
+const int   TB_PORT        = 1883;
+const char* TB_TOKEN       = "inidiisitoken";
+const char* MQTT_CLIENT_ID = "ESP32_APILL";
+
+const char* APN      = "internet";
+const char* APN_USER = "";
+const char* APN_PASS = "";
+
 // Pin UART ESP32 <-> SIM800L (wiring silang):
 //   GPIO26 (TX ESP32) -> RXD SIM800L
 //   GPIO27 (RX ESP32) <- TXD SIM800L
 #define ESP_TX_PIN 26
 #define ESP_RX_PIN 27
+
+#define SerialAT Serial2
+TinyGsm modem(SerialAT);
+TinyGsmClient gsmClient(modem);
+PubSubClient mqtt(gsmClient);
+
+// ESP-NOW dari slave
+const uint8_t KANAL_ESPNOW = 1;           // samakan dengan slave
+const unsigned long SLAVE_TIMEOUT_MS = 5000;
+// Struktur paket: HARUS identik dengan struct di firmware slave
+const uint32_t KODE_PAKET = 0xA01DA9E1;
+typedef struct __attribute__((packed)) {
+  uint32_t kode;
+  uint32_t seq;
+  float    tegangan;
+  float    arus;
+  uint8_t  status;
+} PaketPanel;
 
 // 2. Pin & Alamat Sensor
 #define I2C_SDA      21
@@ -50,6 +77,17 @@ DallasTemperature sensorSuhu(&oneWire);
 
 bool adaSensorBaterai = false;
 
+// Data panel terakhir dari slave (ditulis di callback ESP-NOW)
+portMUX_TYPE muxPanel = portMUX_INITIALIZER_UNLOCKED;
+volatile float    panelV = 0, panelI = 0;
+volatile bool     panelOk = false;
+volatile unsigned long panelMs = 0;       // waktu paket valid terakhir
+volatile uint32_t paketValid = 0, paketAsing = 0, seqTerakhir = 0, seqHilang = 0;
+
+unsigned long lastPublishTime = 0;
+const unsigned long publishInterval = 30000; // Kirim tiap 30 detik
+
+unsigned long lastReconnectAttempt = 0;
 bool relayFlasherAktif = false;
 
 // Kalibrasi tegangan baterai (permanen):
@@ -89,6 +127,20 @@ uint32_t nSampel = 0;
 float    vHalus = NAN; // tegangan terfilter untuk logika relay
 
 // =====================================================================
+bool connectThingsBoardMQTT() {
+  mqtt.setServer(TB_SERVER, TB_PORT);
+  mqtt.setBufferSize(512);
+  return mqtt.connect(MQTT_CLIENT_ID, TB_TOKEN, NULL);
+}
+
+void setupSIM800L() {
+  // Urutan parameter: baud, format, PIN RX, PIN TX
+  SerialAT.begin(9600, SERIAL_8N1, ESP_RX_PIN, ESP_TX_PIN);
+  delay(1000);
+  if (!modem.waitForNetwork(30000L)) return;
+  if (!modem.gprsConnect(APN, APN_USER, APN_PASS)) return;
+  connectThingsBoardMQTT();
+}
 
 // DS18B20: -127 = sensor terputus, 85 = nilai reset (belum konversi)
 bool suhuValid(float t) {
@@ -165,6 +217,53 @@ void kelolaRelay() {
   }
 }
 
+// ---------------- Penerima data slave (ESP-NOW) ----------------
+// Callback jalan di task Wi-Fi: cukup salin data, jangan Serial.print berat.
+void prosesPaket(const uint8_t* data, int len) {
+  if (len != sizeof(PaketPanel)) { paketAsing++; return; }
+  PaketPanel p;
+  memcpy(&p, data, sizeof(p));
+  if (p.kode != KODE_PAKET) { paketAsing++; return; }
+  if (isnan(p.tegangan) || p.tegangan < 0 || p.tegangan > 40 || p.arus < -1 || p.arus > 10) {
+    paketAsing++; return;
+  }
+  portENTER_CRITICAL(&muxPanel);
+  if (paketValid > 0 && p.seq > seqTerakhir + 1) seqHilang += p.seq - seqTerakhir - 1;
+  seqTerakhir = p.seq;
+  panelV = p.tegangan; panelI = p.arus; panelOk = (p.status == 1);
+  panelMs = millis();
+  paketValid++;
+  portEXIT_CRITICAL(&muxPanel);
+}
+
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+void onTerima(const esp_now_recv_info_t* info, const uint8_t* data, int len) { prosesPaket(data, len); }
+#else
+void onTerima(const uint8_t* mac, const uint8_t* data, int len) { prosesPaket(data, len); }
+#endif
+
+void setupEspNow() {
+  WiFi.mode(WIFI_STA);
+  WiFi.disconnect();
+  esp_wifi_set_channel(KANAL_ESPNOW, WIFI_SECOND_CHAN_NONE);
+  if (esp_now_init() != ESP_OK) {
+    Serial.println("[ERR] ESP-NOW gagal diinisialisasi");
+    return;
+  }
+  esp_now_register_recv_cb(onTerima);
+  Serial.printf("[ESPNOW] Siap, kanal %u, MAC master %s\n",
+                KANAL_ESPNOW, WiFi.macAddress().c_str());
+}
+
+// Ambil salinan data panel secara aman; true kalau masih segar & valid
+bool ambilDataPanel(float& v, float& i, unsigned long& umurMs) {
+  portENTER_CRITICAL(&muxPanel);
+  v = panelV; i = panelI;
+  bool ok = panelOk; uint32_t n = paketValid; unsigned long t = panelMs;
+  portEXIT_CRITICAL(&muxPanel);
+  umurMs = millis() - t;
+  return n > 0 && ok && umurMs < SLAVE_TIMEOUT_MS;
+}
 
 // =====================================================================
 void setup() {
@@ -196,6 +295,16 @@ void setup() {
 void loop() {
   unsigned long now = millis();
 
+  if (mqtt.connected()) {
+    mqtt.loop();
+  } else if (now - lastReconnectAttempt > 15000) {
+    lastReconnectAttempt = now;
+    if (!modem.isNetworkConnected() || !modem.isGprsConnected()) {
+      setupSIM800L();
+    } else {
+      connectThingsBoardMQTT();
+    }
+  }
 
   // --- Input Serial Monitor: offset tegangan uji ---
   if (Serial.available() > 0) {
@@ -215,6 +324,30 @@ void loop() {
     kelolaRelay();
   }
 
+  // --- Pengiriman Telemetri Berkala (30 s) ---
+  if (now - lastPublishTime >= publishInterval) {
+    lastPublishTime = now;
+
+    StaticJsonDocument<512> doc;
+
+    if (adaSensorBaterai && nSampel > 0) {
+      doc["tegangan_baterai"] = serialized(String(sumV / nSampel, 4));
+      doc["arus_baterai"]     = serialized(String(sumI / nSampel, 4));
+    }
+    sumV = 0; sumI = 0; nSampel = 0;
+
+    float v_panel, i_panel; unsigned long umurPanel;
+    if (ambilDataPanel(v_panel, i_panel, umurPanel)) {
+      if (i_panel < 0) i_panel = 0.0;
+      doc["tegangan_panel"] = serialized(String(v_panel, 3));
+      doc["arus_panel"]     = serialized(String(i_panel, 3));
+    } else if (paketValid == 0) {
+      Serial.println("[ERR] Belum ada paket dari slave (cek daya slave, kanal, jarak)");
+    } else if (umurPanel >= SLAVE_TIMEOUT_MS) {
+      Serial.printf("[ERR] Paket slave terakhir %lu ms lalu, panel tidak dikirim\n", umurPanel);
+    } else {
+      Serial.println("[ERR] Slave hidup, tapi INA226 panel di slave tidak terbaca");
+    }
 
     sensorSuhu.requestTemperatures();
     float suhu_batt = sensorSuhu.getTempCByIndex(0);
@@ -234,6 +367,16 @@ void loop() {
       doc["delta_i_baterai"] = serialized(String( sumAbsDi / jmlTransien, 4));
     }
 
+    String payload;
+    serializeJson(doc, payload);
+    Serial.printf("\n[30s] Transien valid: %u, ditolak: %u | paket slave OK: %lu, hilang: %lu, asing: %lu\n",
+                  jmlTransien, jmlDitolak, (unsigned long)paketValid,
+                  (unsigned long)seqHilang, (unsigned long)paketAsing);
+    Serial.println("[30s] Kirim: " + payload);
+
+    if (mqtt.connected()) {
+      mqtt.publish("v1/devices/me/telemetry", payload.c_str());
+    }
 
     sumAbsDv = 0; sumAbsDi = 0;
     jmlTransien = 0; jmlDitolak = 0;
