@@ -29,14 +29,35 @@
 //    Data dipakai hanya kalau kode paket cocok dan umurnya < 5 s.
 // =====================================================================
 
+// Pin UART ESP32 <-> SIM800L (wiring silang):
+//   GPIO26 (TX ESP32) -> RXD SIM800L
+//   GPIO27 (RX ESP32) <- TXD SIM800L
+#define ESP_TX_PIN 26
+#define ESP_RX_PIN 27
+
+// 2. Pin & Alamat Sensor
+#define I2C_SDA      21
+#define I2C_SCL      22
+#define ONE_WIRE_BUS 4
+#define RELAY_PIN    25
 
 
-
+bool relayFlasherAktif = false;
 
 
 // =====================================================================
 
 
+void kelolaRelay() {
+  if (isnan(vHalus) || vHalus <= 0.0) return;
+  if (vHalus <= 11.9 && !relayFlasherAktif) {        // Batas 0% SoC
+    digitalWrite(RELAY_PIN, HIGH);
+    relayFlasherAktif = true;
+  } else if (vHalus >= 12.10 && relayFlasherAktif) {
+    digitalWrite(RELAY_PIN, LOW);
+    relayFlasherAktif = false;
+  }
+}
 
 
 // =====================================================================
@@ -80,6 +101,7 @@ void loop() {
 
 
 
+    doc["status_flasher"] = relayFlasherAktif ? 1 : 0;
 
 
 
