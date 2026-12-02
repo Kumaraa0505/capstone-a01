@@ -16,6 +16,10 @@
 //  (agar Serial Monitor lewat USB jalan).
 // =====================================================================
 
+// ---------------- 1. Pin ESP32-C3 Super Mini ----------------
+#define I2C_SDA  4
+#define I2C_SCL  3
+#define LED_PIN  8      // LED bawaan Super Mini, aktif LOW
 
 
 
@@ -67,4 +71,3 @@ void loop() {
     digitalWrite(LED_PIN, HIGH);
   }
 }
-
