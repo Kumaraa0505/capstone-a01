@@ -1,1 +1,70 @@
+#include <Wire.h>
+#include <WiFi.h>
+#include <esp_wifi.h>
+#include <esp_now.h>
+#include <INA226_WE.h>
+
+// =====================================================================
+//  FIRMWARE ESP SLAVE (ESP32-C3 SUPER MINI) - INA226 PANEL VIA ESP-NOW
+//  - Slave dipasang di sisi panel surya dengan GND panel sendiri.
+//    Tidak ada kabel ke master -> sisi panel otomatis terisolasi.
+//  - INA226 panel dibaca tiap 200 ms, dirata-rata, lalu dikirim ke
+//    master tiap 1 s lewat ESP-NOW (paket biner + kode pengenal).
+//  - Master tidak perlu Wi-Fi router; keduanya cukup di kanal yang sama.
+//
+//  Arduino IDE: Board "ESP32C3 Dev Module", USB CDC On Boot = Enabled
+//  (agar Serial Monitor lewat USB jalan).
+// =====================================================================
+
+
+
+
+
+unsigned long lastSample = 0, lastKirim = 0, lastReinit = 0;
+
+// =====================================================================
+
+
+
+
+// =====================================================================
+void setup() {
+  Serial.begin(115200);
+  delay(800);
+
+  pinMode(LED_PIN, OUTPUT);
+  digitalWrite(LED_PIN, HIGH);   // mati (aktif LOW)
+
+  Wire.begin(I2C_SDA, I2C_SCL);
+  inaOk = initINA();
+  Serial.println(inaOk ? "[OK] INA226 panel (0x40) terdeteksi"
+                       : "[ERR] INA226 panel (0x40) tidak terdeteksi");
+
+  if (initEspNow()) Serial.printf("[ESPNOW] Siap, kanal %u, MAC slave %s\n",
+                                  KANAL_ESPNOW, WiFi.macAddress().c_str());
+  else              Serial.println("[ERR] ESP-NOW gagal diinisialisasi");
+}
+
+void loop() {
+  unsigned long now = millis();
+
+  if (!inaOk && now - lastReinit >= REINIT_MS) {
+    lastReinit = now;
+    inaOk = initINA();
+    Serial.println(inaOk ? "[OK] INA226 panel tersambung lagi"
+                         : "[ERR] INA226 panel masih tidak terbaca");
+  }
+
+  if (now - lastSample >= SAMPLE_MS) {
+    lastSample = now;
+    sampelPanel();
+  }
+
+  if (now - lastKirim >= KIRIM_MS) {
+    lastKirim = now;
+    kirimKeMaster();
+    digitalWrite(LED_PIN, LOW);  delay(20);   // kedip singkat tiap kirim
+    digitalWrite(LED_PIN, HIGH);
+  }
+}
 
