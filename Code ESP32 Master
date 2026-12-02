@@ -1,1 +1,87 @@
+#define TINY_GSM_MODEM_SIM800
+#define TINY_GSM_RX_BUFFER 1024
 
+#include <TinyGsmClient.h>
+#include <PubSubClient.h>
+#include <ArduinoJson.h>
+#include <Wire.h>
+#include <INA226_WE.h>
+#include <OneWire.h>
+#include <DallasTemperature.h>
+#include <WiFi.h>
+#include <esp_wifi.h>
+#include <esp_now.h>
+
+// =====================================================================
+//  FIRMWARE APILL - R INTERNAL VIA TRANSIEN_ESP32
+//  - ESP32 sampling baterai tiap 20 ms dan mendeteksi lonjakan arus.
+//  - Setiap lonjakan |dI| >= 0.10 A dihitung dV & dI-nya (rata-rata
+//    3 sampel sebelum vs 3 sampel sesudah lonjakan -> lebih tahan noise).
+//  - Tiap 30 s dikirim delta_v_baterai & delta_i_baterai (rata-rata
+//    semua lonjakan valid di interval itu). Rule chain menghitung
+//    R = |delta_v / delta_i| lewat jalur TRANSIEN_ESP32.
+//  - Tidak ada injeksi R. Tegangan dikoreksi KOREKSI_TEGANGAN.
+//  - offset_tegangan via Serial Monitor hanya untuk uji (default 0).
+//  - MASTER-SLAVE: INA226 panel dipindah ke ESP32-C3 Super Mini (slave)
+//    di sisi panel. Data panel diterima lewat ESP-NOW (tanpa kabel ->
+//    GND panel otomatis terpisah). Wi-Fi hanya dipakai untuk ESP-NOW,
+//    internet tetap lewat SIM800L.
+//    Data dipakai hanya kalau kode paket cocok dan umurnya < 5 s.
+// =====================================================================
+
+
+
+
+
+
+// =====================================================================
+
+
+
+
+// =====================================================================
+void setup() {
+  Serial.begin(115200);
+  delay(1000);
+
+  pinMode(RELAY_PIN, OUTPUT);
+  digitalWrite(RELAY_PIN, LOW);
+
+  Wire.begin(I2C_SDA, I2C_SCL);
+  sensorSuhu.begin();
+
+  if (inaBaterai.init()) {
+    // Konversi cepat agar lonjakan arus tidak tersamar (~8.8 ms per data)
+    inaBaterai.setAverage(INA226_AVERAGE_4);
+    inaBaterai.setConversionTime(INA226_CONV_TIME_1100);
+    adaSensorBaterai = true;
+  } else {
+    Serial.println("[ERR] INA226 baterai (0x44) tidak terdeteksi");
+  }
+  setupEspNow();
+
+  Serial.printf("[KAL] Koreksi tegangan baterai: -%.3f V\n", KOREKSI_TEGANGAN);
+  Serial.println("[R] Mode: TRANSIEN_ESP32");
+  Serial.printf("[GSM] UART2: TX=GPIO%d, RX=GPIO%d\n", ESP_TX_PIN, ESP_RX_PIN);
+  setupSIM800L();
+}
+
+void loop() {
+  unsigned long now = millis();
+
+
+
+  // --- Sampling cepat baterai (deteksi transien + rata-rata + relay) ---
+  if (adaSensorBaterai && now - lastSample >= SAMPLE_MS) {
+    lastSample = now;
+    sampelBaterai(now);
+    kelolaRelay();
+  }
+
+
+
+
+
+
+  }
+}
