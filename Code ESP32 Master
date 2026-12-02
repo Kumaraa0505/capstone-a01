@@ -41,12 +41,117 @@
 #define ONE_WIRE_BUS 4
 #define RELAY_PIN    25
 
+INA226_WE inaBaterai = INA226_WE(0x44);
+// INA226 panel tidak lagi di I2C master, sekarang di ESP slave
+
+OneWire oneWire(ONE_WIRE_BUS);
+DallasTemperature sensorSuhu(&oneWire);
+
+bool adaSensorBaterai = false;
 
 bool relayFlasherAktif = false;
 
+// Kalibrasi tegangan baterai (permanen):
+//   tegangan_dikirim = tegangan_INA226 - KOREKSI_TEGANGAN
+//   Positif -> INA226 membaca lebih TINGGI dari multimeter
+const float KOREKSI_TEGANGAN = 0;
+float offset_tegangan = 0.0; // offset uji via Serial Monitor (default 0)
+
+// 3. Parameter Deteksi Transien
+//    Buffer 7 sampel (20 ms/sampel = 140 ms):
+//      [0][1][2]  [3]  [4][5][6]
+//       sebelum  lewati sesudah
+//    Sampel tengah dilewati karena bisa jatuh tepat saat arus sedang berubah.
+const unsigned long SAMPLE_MS   = 20;
+const uint8_t       N_BUF       = 7;
+const uint8_t       N_RATA      = 3;
+const float         DI_MIN_A    = 0.10;   // samakan dengan DI_MIN di rule chain
+const float         R_MIN_OHM   = 0.003;  // samakan dengan R_MIN_OK
+const float         R_MAX_OHM   = 0.300;  // samakan dengan R_MAX_OK (rule chain = 0.30)
+const unsigned long COOLDOWN_MS = 1000;   // jeda antar deteksi transien
+
+float   bufV[N_BUF], bufI[N_BUF];
+uint8_t bufIdx = 0, bufIsi = 0;
+unsigned long lastSample = 0, lastTransien = 0;
+
+bool    eventAktif = false;
+uint8_t eventSisa  = 0;
+float   evDv = 0, evDi = 0;
+
+// Akumulasi transien valid dalam satu interval kirim
+float    sumAbsDv = 0, sumAbsDi = 0;
+uint16_t jmlTransien = 0, jmlDitolak = 0;
+
+// Rata-rata tegangan & arus per interval kirim
+double   sumV = 0, sumI = 0;
+uint32_t nSampel = 0;
+float    vHalus = NAN; // tegangan terfilter untuk logika relay
 
 // =====================================================================
 
+// DS18B20: -127 = sensor terputus, 85 = nilai reset (belum konversi)
+bool suhuValid(float t) {
+  if (t == DEVICE_DISCONNECTED_C) return false;
+  if (t == 85.0) return false;
+  return (t > -50.0 && t < 120.0);
+}
+
+// Ambil sampel ke-k dari buffer, k = 0 (tertua) .. N_BUF-1 (terbaru)
+inline float ambilV(uint8_t k) { return bufV[(bufIdx + k) % N_BUF]; }
+inline float ambilI(uint8_t k) { return bufI[(bufIdx + k) % N_BUF]; }
+
+void sampelBaterai(unsigned long now) {
+  float v = inaBaterai.getBusVoltage_V() - KOREKSI_TEGANGAN - offset_tegangan;
+  float i = inaBaterai.getCurrent_mA() / 1000.0;
+
+  sumV += v; sumI += i; nSampel++;
+  vHalus = isnan(vHalus) ? v : (0.9f * vHalus + 0.1f * v);
+
+  // Simpan ke buffer melingkar (bufIdx menunjuk slot tertua berikutnya)
+  bufV[bufIdx] = v;
+  bufI[bufIdx] = i;
+  bufIdx = (bufIdx + 1) % N_BUF;
+  if (bufIsi < N_BUF) { bufIsi++; return; }
+
+  // Rata-rata 3 sampel tertua (sebelum) vs 3 sampel terbaru (sesudah)
+  float vSebelum = 0, iSebelum = 0, vSesudah = 0, iSesudah = 0;
+  for (uint8_t k = 0; k < N_RATA; k++) {
+    vSebelum += ambilV(k);                 iSebelum += ambilI(k);
+    vSesudah += ambilV(N_BUF - N_RATA + k); iSesudah += ambilI(N_BUF - N_RATA + k);
+  }
+  float dv = (vSesudah - vSebelum) / N_RATA;
+  float di = (iSesudah - iSebelum) / N_RATA;
+
+  if (fabs(di) >= DI_MIN_A) {
+    if (!eventAktif && (now - lastTransien >= COOLDOWN_MS)) {
+      eventAktif = true;
+      eventSisa  = N_RATA;      // pantau beberapa sampel untuk cari puncak
+      evDv = dv; evDi = di;
+    } else if (eventAktif && fabs(di) > fabs(evDi)) {
+      evDv = dv; evDi = di;     // ambil posisi dengan lonjakan arus terbesar
+    }
+  }
+
+  if (eventAktif) {
+    if (eventSisa > 0) eventSisa--;
+    if (eventSisa == 0) {
+      float r = fabs(evDv / evDi);
+      if (r >= R_MIN_OHM && r <= R_MAX_OHM) {
+        sumAbsDv += fabs(evDv);
+        sumAbsDi += fabs(evDi);
+        jmlTransien++;
+        Serial.printf("[R] Transien: dV=%.4f V  dI=%.4f A  R=%.2f mOhm\n",
+                      evDv, evDi, r * 1000.0);
+      } else {
+        jmlDitolak++;
+        Serial.printf("[R] Ditolak : dV=%.4f V  dI=%.4f A  R=%.2f mOhm\n",
+                      evDv, evDi, r * 1000.0);
+      }
+      lastTransien = now;
+      eventAktif = false;
+    }
+  }
+}
 
 void kelolaRelay() {
   if (isnan(vHalus) || vHalus <= 0.0) return;
@@ -91,6 +196,16 @@ void loop() {
   unsigned long now = millis();
 
 
+  // --- Input Serial Monitor: offset tegangan uji ---
+  if (Serial.available() > 0) {
+    String input = Serial.readStringUntil('\n');
+    input.trim();
+    if (input.length() > 0) {
+      offset_tegangan = input.toFloat();
+      Serial.printf("[OFFSET] offset_tegangan = %.3f V%s\n", offset_tegangan,
+                    offset_tegangan == 0.0 ? " (data murni)" : "");
+    }
+  }
 
   // --- Sampling cepat baterai (deteksi transien + rata-rata + relay) ---
   if (adaSensorBaterai && now - lastSample >= SAMPLE_MS) {
@@ -100,10 +215,26 @@ void loop() {
   }
 
 
+    sensorSuhu.requestTemperatures();
+    float suhu_batt = sensorSuhu.getTempCByIndex(0);
+    float suhu_box  = sensorSuhu.getTempCByIndex(1);
+    if (suhuValid(suhu_batt)) doc["suhu_baterai"]   = serialized(String(suhu_batt, 1));
+    else Serial.println("[ERR] Suhu baterai tidak valid");
+    if (suhuValid(suhu_box))  doc["suhu_panel_box"] = serialized(String(suhu_box, 1));
+    else Serial.println("[ERR] Suhu panel box tidak valid");
 
     doc["status_flasher"] = relayFlasherAktif ? 1 : 0;
 
+    // R internal: rata-rata semua transien valid di interval ini.
+    // Rule chain: R = |delta_v / delta_i| = sum|dV| / sum|dI|
+    // (tanda dV negatif: tegangan turun saat arus discharge naik)
+    if (jmlTransien > 0) {
+      doc["delta_v_baterai"] = serialized(String(-sumAbsDv / jmlTransien, 5));
+      doc["delta_i_baterai"] = serialized(String( sumAbsDi / jmlTransien, 4));
+    }
 
 
+    sumAbsDv = 0; sumAbsDi = 0;
+    jmlTransien = 0; jmlDitolak = 0;
   }
 }
