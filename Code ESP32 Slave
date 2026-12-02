@@ -21,6 +21,22 @@
 #define I2C_SCL  3
 #define LED_PIN  8      // LED bawaan Super Mini, aktif LOW
 
+// ---------------- 2. ESP-NOW ----------------
+const uint8_t KANAL_ESPNOW = 1;     // samakan dengan master
+// Alamat MAC master. Biarkan broadcast (FF:..) agar tidak perlu setting;
+// master tetap menyaring paket lewat KODE_PAKET. Kalau mau lebih aman,
+// isi dengan MAC master (dicetak di Serial Monitor master saat boot).
+uint8_t MAC_MASTER[6] = {0x20, 0x50, 0x0D, 0xd4, 0xED, 0xB4};
+
+// Struktur paket: HARUS identik dengan struct di firmware master
+const uint32_t KODE_PAKET = 0xA01DA9E1;   // pengenal paket panel tim A01
+typedef struct __attribute__((packed)) {
+  uint32_t kode;       // KODE_PAKET
+  uint32_t seq;        // nomor urut, naik tiap kirim
+  float    tegangan;   // V, rata-rata 1 s
+  float    arus;       // A, rata-rata 1 s (>= 0)
+  uint8_t  status;     // 1 = INA226 normal, 0 = INA226 tidak terbaca
+} PaketPanel;
 
 // ---------------- 3. INA226 panel ----------------
 INA226_WE inaPanel = INA226_WE(0x40);
@@ -36,11 +52,13 @@ const float KOREKSI_TEGANGAN_PANEL = 0.0;
 
 // ---------------- 4. Timing ----------------
 const unsigned long SAMPLE_MS = 200;    // baca INA226
+const unsigned long KIRIM_MS  = 1000;   // kirim ke master
 const unsigned long REINIT_MS = 5000;   // coba ulang init kalau INA hilang
 
 unsigned long lastSample = 0, lastKirim = 0, lastReinit = 0;
 double   sumV = 0, sumI = 0;
 uint16_t nSampel = 0, nGagal = 0;
+uint32_t seq = 0, gagalKirim = 0;
 
 // =====================================================================
 bool initINA() {
@@ -51,6 +69,19 @@ bool initINA() {
   return true;
 }
 
+bool initEspNow() {
+  WiFi.mode(WIFI_STA);
+  WiFi.disconnect();
+  esp_wifi_set_channel(KANAL_ESPNOW, WIFI_SECOND_CHAN_NONE);
+
+  if (esp_now_init() != ESP_OK) return false;
+
+  esp_now_peer_info_t peer = {};
+  memcpy(peer.peer_addr, MAC_MASTER, 6);
+  peer.channel = KANAL_ESPNOW;
+  peer.encrypt = false;
+  return esp_now_add_peer(&peer) == ESP_OK;
+}
 
 void sampelPanel() {
   if (!inaOk) return;
@@ -64,6 +95,28 @@ void sampelPanel() {
   sumV += v; sumI += i; nSampel++;
 }
 
+void kirimKeMaster() {
+  // Kalau satu detik penuh gagal dibaca, anggap INA226 hilang
+  if (inaOk && nSampel == 0 && nGagal > 0) inaOk = false;
+
+  bool dataAda = inaOk && nSampel > 0;
+  PaketPanel p;
+  p.kode     = KODE_PAKET;
+  p.seq      = seq++;
+  p.tegangan = dataAda ? sumV / nSampel : 0.0f;
+  p.arus     = dataAda ? sumI / nSampel : 0.0f;
+  if (p.arus < 0) p.arus = 0.0f;   // panel tidak menyerap arus; negatif = noise
+  p.status   = dataAda ? 1 : 0;
+
+  esp_err_t hasil = esp_now_send(MAC_MASTER, (uint8_t*)&p, sizeof(p));
+  if (hasil != ESP_OK) gagalKirim++;
+
+  Serial.printf("[TX] seq=%lu  V=%.3f V  I=%.3f A  status=%u  %s\n",
+                (unsigned long)p.seq, p.tegangan, p.arus, p.status,
+                hasil == ESP_OK ? "terkirim" : "GAGAL kirim");
+
+  sumV = 0; sumI = 0; nSampel = 0; nGagal = 0;
+}
 
 // =====================================================================
 void setup() {
