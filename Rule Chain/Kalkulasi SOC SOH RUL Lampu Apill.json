@@ -1,0 +1,187 @@
+{
+  "ruleChain": {
+    "name": "Kalkulasi SoC SoH RUL Lampu APILL",
+    "type": "CORE",
+    "firstRuleNodeId": null,
+    "root": false,
+    "debugMode": false,
+    "configuration": null,
+    "additionalInfo": {
+      "description": "Estimasi SoC, SoH, dan RUL baterai APILL serta notifikasi kondisi operasi."
+    }
+  },
+  "metadata": {
+    "version": 38,
+    "firstNodeIndex": 0,
+    "nodes": [
+      {
+        "type": "org.thingsboard.rule.engine.metadata.TbGetAttributesNode",
+        "name": "Ambil Spesifikasi & State Aki",
+        "debugSettings": {
+          "failuresEnabled": true,
+          "allEnabled": false,
+          "allEnabledUntil": 1792500129919
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 1,
+        "configuration": {
+          "tellFailureIfAbsent": false,
+          "fetchTo": "METADATA",
+          "clientAttributeNames": [],
+          "sharedAttributeNames": [],
+          "serverAttributeNames": [
+            "arah_arus",
+            "kapasitas_ah",
+            "r_baru",
+            "r_eol",
+            "soc_terakhir",
+            "ts_terakhir",
+            "i_terakhir",
+            "v_terakhir",
+            "k_siklus",
+            "r_terakhir",
+            "ts_mulai_idle",
+            "ts_mulai_full",
+            "reg_n",
+            "reg_sk",
+            "reg_sy",
+            "reg_skk",
+            "reg_sky",
+            "reg_syy",
+            "reg_k_terakhir",
+            "win_size",
+            "max_siklus",
+            "batas_rul",
+            "hist_ovh",
+            "hist_pnl",
+            "hist_rul",
+            "hist_fls"
+          ],
+          "latestTsKeyNames": [],
+          "getLatestValueWithTs": false
+        },
+        "additionalInfo": {
+          "description": "Mengambil konstanta konfigurasi dan state perhitungan sebelumnya dari Server Attributes (otomatis mendapat prefix ss_ di metadata)",
+          "layoutX": 322,
+          "layoutY": 148
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Kalkulasi SoC, SoH, dan RUL",
+        "debugSettings": {
+          "failuresEnabled": true,
+          "allEnabled": false,
+          "allEnabledUntil": 1792497816610
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "function num(v, d) {\r\n    if (v === undefined || v === null || v === \"\" || v === \"null\") return d;\r\n    var x = Number(v);\r\n    return isNaN(x) ? d : x;\r\n}\r\nfunction has(v) { return v !== undefined && v !== null && v !== \"\" && v !== \"null\"; }\r\nfunction clamp(x, lo, hi) { return Math.max(lo, Math.min(hi, x)); }\r\nfunction r(x, d) { return (x === null || isNaN(x)) ? null : Number(x.toFixed(d)); }\r\n\r\n// Atribut server menentukan kapasitas (Ah) dan resistansi acuan (ohm).\r\nvar ARAH_ARUS   = num(metadata.ss_arah_arus, 1);\r\nvar C_NOM       = num(metadata.ss_kapasitas_ah, 7.2);\r\nvar R_BARU      = num(metadata.ss_r_baru, 0.070);\r\nvar R_EOL       = num(metadata.ss_r_eol, 0.140);\r\nvar ETA_C       = num(metadata.ss_eta_c, 0.95);\r\nvar SOH_TH      = 0;\r\n\r\nvar WIN_SIZE          = num(metadata.ss_win_size, 10);\r\nvar MIN_KONFIRMASI    = Math.ceil(WIN_SIZE * 0.8);\r\nvar BATAS_SUHU_MAX    = 49.0;\r\nvar BATAS_ARUS_PANEL  = 0.72;\r\nvar BATAS_TEG_PANEL   = 14.5;\r\nvar BATAS_SUHU_PANEL  = num(metadata.ss_suhu_panel_min, 30.0);\r\nvar BATAS_RUL_SIKLUS  = num(metadata.ss_batas_rul, 50.0);\r\n\r\nvar I_IDLE      = 0.05;\r\nvar TAU_REST    = num(metadata.ss_tau_rest_menit, 30) * 60000;\r\nvar V_FULL      = 13.4;\r\nvar I_TAIL      = 0.10;\r\nvar TAU_FULL    = 10 * 60000;\r\nvar DT_MAX      = 5 * 60000;\r\nvar DI_MIN      = 0.1;\r\nvar DT_R_MAX    = 0;  // Nilai nol menonaktifkan estimasi transien antar-pesan.\r\nvar R_MIN_OK    = 0.003, R_MAX_OK = 0.15;\r\nvar ALPHA_R     = 0.3;\r\nvar K_STEP_REG  = 1 / 24;\r\n\r\n// Tegangan OCV (V) dan SoC (%).\r\nvar OCV_TABLE = [\r\n    [11.36, 0], [11.51, 10], [11.66, 20], [11.81, 30], [11.96, 40], [12.10, 50],\r\n    [12.24, 60], [12.37, 70], [12.50, 80], [12.62, 90], [12.73, 100]\r\n];\r\nfunction socDariOCV(v) {\r\n    if (v <= OCV_TABLE[0][0]) return 0;\r\n    var n = OCV_TABLE.length;\r\n    if (v >= OCV_TABLE[n - 1][0]) return 100;\r\n    for (var j = 1; j < n; j++) {\r\n        if (v <= OCV_TABLE[j][0]) {\r\n            var v0 = OCV_TABLE[j - 1][0], s0 = OCV_TABLE[j - 1][1];\r\n            var v1 = OCV_TABLE[j][0],     s1 = OCV_TABLE[j][1];\r\n            return s0 + (v - v0) * (s1 - s0) / (v1 - v0);\r\n        }\r\n    }\r\n    return 100;\r\n}\r\n\r\nvar Vb          = num(has(msg.tegangan_baterai) ? msg.tegangan_baterai : msg.voltage, NaN);\r\nvar Ib          = num(has(msg.arus_baterai)     ? msg.arus_baterai     : msg.current, NaN) * ARAH_ARUS;\r\nvar Vp          = num(has(msg.tegangan_panel)   ? msg.tegangan_panel   : msg.panel_voltage, 0);\r\nvar Ip          = num(has(msg.arus_panel)       ? msg.arus_panel       : msg.panel_current, 0);\r\nvar suhuBaterai = num(has(msg.suhu_baterai)     ? msg.suhu_baterai     : msg.temperature, 0);\r\nvar suhuBox     = num(has(msg.suhu_panel_box)   ? msg.suhu_panel_box   : msg.temperature_panel, 0);\r\nvar stFlasher   = num(msg.status_flasher, 0);\r\nvar ts          = num(metadata.ts, Date.now());\r\n\r\nif (isNaN(Vb) || isNaN(Ib)) {\r\n    return { msg: msg, metadata: metadata, msgType: msgType };\r\n}\r\n\r\n// Nilai dari atribut server tersedia di metadata dengan awalan ss_.\r\nvar adaState     = has(metadata.ss_ts_terakhir);\r\nvar socLama      = num(metadata.ss_soc_terakhir, NaN);\r\nvar tsLalu       = num(metadata.ss_ts_terakhir, ts);\r\nvar iLalu        = num(metadata.ss_i_terakhir, Ib);\r\nvar vLalu        = num(metadata.ss_v_terakhir, Vb);\r\nvar kLama        = num(metadata.ss_k_siklus, 0);\r\nvar rFilt        = num(metadata.ss_r_terakhir, R_BARU);\r\nvar tsMulaiIdle  = num(metadata.ss_ts_mulai_idle, 0);\r\nvar tsMulaiFull  = num(metadata.ss_ts_mulai_full, 0);\r\nvar nReg         = num(metadata.ss_reg_n, 0);\r\nvar sK           = num(metadata.ss_reg_sk, 0);\r\nvar sY           = num(metadata.ss_reg_sy, 0);\r\nvar sKK          = num(metadata.ss_reg_skk, 0);\r\nvar sKY          = num(metadata.ss_reg_sky, 0);\r\nvar sYY          = num(metadata.ss_reg_syy, 0);\r\nvar kRegLalu     = num(metadata.ss_reg_k_terakhir, -1);\r\n\r\nvar dt = adaState ? ts - tsLalu : 0;\r\nif (dt < 0) dt = 0;\r\nvar dtJam = dt / 3600000;\r\n\r\n// Pada operasi normal, k bertambah dalam hari. Pada mode uji, k mengikuti siklus_uji.\r\nvar modeUji = has(msg.siklus_uji);\r\nvar k = modeUji ? num(msg.siklus_uji, kLama) : kLama + dtJam / 24;\r\n\r\n// SoC dihitung dari arus antar-pesan dan dikoreksi dari tegangan pada kondisi tertentu.\r\nvar soc, sumberSoc;\r\nif (isNaN(socLama)) {\r\n    soc = socDariOCV(Vb);\r\n    sumberSoc = \"INIT_OCV\";\r\n} else if (dt > DT_MAX) {\r\n    soc = socDariOCV(Vb);\r\n    sumberSoc = \"GAP_OCV\";\r\n} else {\r\n    var iRata = (Ib + iLalu) / 2;\r\n    var dAh = iRata > 0 ? iRata * dtJam : ETA_C * iRata * dtJam;\r\n    soc = socLama - (dAh / C_NOM) * 100;\r\n    sumberSoc = \"CC\";\r\n}\r\n\r\nvar istirahat = Math.abs(Ib) < I_IDLE;\r\nif (istirahat) {\r\n    if (tsMulaiIdle === 0) tsMulaiIdle = ts;\r\n    if (ts - tsMulaiIdle >= TAU_REST) {\r\n        soc = socDariOCV(Vb);\r\n        sumberSoc = \"OCV\";\r\n    }\r\n} else {\r\n    tsMulaiIdle = 0;\r\n}\r\n\r\nvar penuh = Vb >= V_FULL && Math.abs(Ib) < I_TAIL;\r\nif (penuh) {\r\n    if (tsMulaiFull === 0) tsMulaiFull = ts;\r\n    if (ts - tsMulaiFull >= TAU_FULL) {\r\n        soc = 100;\r\n        sumberSoc = \"FULL\";\r\n    }\r\n} else {\r\n    tsMulaiFull = 0;\r\n}\r\nsoc = clamp(soc, 0, 100);\r\n\r\n// Prioritas sumber resistansi: nilai injeksi, transien ESP32, lalu selisih antar-pesan.\r\nvar dv = has(msg.delta_v_baterai) ? msg.delta_v_baterai : msg.delta_v;\r\nvar di = has(msg.delta_i_baterai) ? msg.delta_i_baterai : msg.delta_i;\r\n\r\nvar rBaruUkur = NaN, sumberR = \"TETAP\";\r\nif (has(msg.internal_resistance)) {\r\n    rBaruUkur = num(msg.internal_resistance, NaN);\r\n    sumberR = \"INJEKSI\";\r\n} else if (has(dv) && has(di) && Math.abs(num(di, 0)) >= DI_MIN) {\r\n    rBaruUkur = Math.abs(num(dv, 0) / num(di, 1));\r\n    sumberR = \"TRANSIEN_ESP32\";\r\n} else if (adaState && dt > 0 && dt <= DT_R_MAX && Math.abs(Ib - iLalu) >= DI_MIN) {\r\n    rBaruUkur = Math.abs((Vb - vLalu) / (Ib - iLalu));\r\n    sumberR = \"TRANSIEN_CLOUD\";\r\n}\r\n\r\nvar rDiperbarui = false;\r\nif (!isNaN(rBaruUkur) && rBaruUkur >= R_MIN_OK && rBaruUkur <= R_MAX_OK) {\r\n    if (sumberR === \"INJEKSI\" || isNaN(rFilt)) {\r\n        rFilt = rBaruUkur;\r\n    } else {\r\n        rFilt = ALPHA_R * rBaruUkur + (1 - ALPHA_R) * rFilt;\r\n    }\r\n    rDiperbarui = true;\r\n} else if (!isNaN(rBaruUkur)) {\r\n    sumberR = \"DITOLAK\";\r\n}\r\n\r\nvar soh = null;\r\nif (!isNaN(rFilt)) {\r\n    soh = clamp((R_EOL - rFilt) / (R_EOL - R_BARU) * 100, 0, 100);\r\n}\r\n\r\n// Regresi SoH terhadap k. Jika kemiringan belum menunjukkan penurunan, gunakan skala siklus.\r\nif (rDiperbarui && soh !== null && (kRegLalu < 0 || k - kRegLalu >= K_STEP_REG || modeUji)) {\r\n    nReg += 1; sK += k; sY += soh; sKK += k * k; sKY += k * soh; sYY += soh * soh;\r\n    kRegLalu = k;\r\n}\r\nvar gamma = null, soh0 = null, kTh = null, rul = null, r2 = null;\r\nvar den = nReg * sKK - sK * sK;\r\nif (nReg >= 3 && den > 1e-12) {\r\n    var b1 = (nReg * sKY - sK * sY) / den;\r\n    var b0 = (sY - b1 * sK) / nReg;\r\n    soh0 = b0; gamma = -b1;\r\n    var sst = sYY - sY * sY / nReg;\r\n    var sse = sYY - b0 * sY - b1 * sKY;\r\n    r2 = sst > 1e-12 ? clamp(1 - sse / sst, 0, 1) : null;\r\n    if (gamma > 1e-6) {\r\n        kTh = (soh0 - SOH_TH) / gamma;\r\n        rul = Math.max(0, kTh - k);\r\n    }\r\n}\r\nif (rul === null && soh !== null) {\r\n    var maxSiklusEst = num(metadata.ss_max_siklus, 350);\r\n    rul = Math.max(0, (soh / 100.0) * maxSiklusEst);\r\n}\r\n\r\n// Konfirmasi notifikasi memakai riwayat pesan untuk setiap kondisi.\r\nvar count_overheat = 0, count_panel = 0, count_rul = 0, count_flasher = 0;\r\nvar hist_ovh = [], hist_pnl = [], hist_rul = [], hist_fls = [];\r\n\r\ntry { hist_ovh = JSON.parse(metadata.ss_hist_ovh || \"[]\"); } catch(e) { hist_ovh = []; }\r\ntry { hist_pnl = JSON.parse(metadata.ss_hist_pnl || \"[]\"); } catch(e) { hist_pnl = []; }\r\ntry { hist_rul = JSON.parse(metadata.ss_hist_rul || \"[]\"); } catch(e) { hist_rul = []; }\r\ntry { hist_fls = JSON.parse(metadata.ss_hist_fls || \"[]\"); } catch(e) { hist_fls = []; }\r\n\r\nvar cond1 = (suhuBaterai > suhuBox && suhuBaterai > BATAS_SUHU_MAX) ? 1 : 0;\r\nvar cond2 = (suhuBox > BATAS_SUHU_PANEL && Ip < BATAS_ARUS_PANEL && soc < 90) ? 1 : 0;\r\nvar cond3 = (rul !== null && rul < BATAS_RUL_SIKLUS) ? 1 : 0;\r\nvar cond4 = (stFlasher === 1) ? 1 : 0;\r\n\r\nhist_ovh.push(cond1); if (hist_ovh.length > WIN_SIZE) hist_ovh.shift();\r\nhist_pnl.push(cond2); if (hist_pnl.length > WIN_SIZE) hist_pnl.shift();\r\nhist_rul.push(cond3); if (hist_rul.length > WIN_SIZE) hist_rul.shift();\r\nhist_fls.push(cond4); if (hist_fls.length > WIN_SIZE) hist_fls.shift();\r\n\r\nvar jmlSampel = hist_ovh.length;\r\nfor (var m = 0; m < jmlSampel; m++) {\r\n    count_overheat += hist_ovh[m];\r\n    count_panel    += hist_pnl[m];\r\n    count_rul      += hist_rul[m];\r\n    count_flasher  += hist_fls[m];\r\n}\r\n\r\nvar notif_overheat = \"Normal\";\r\nvar notif_panel    = \"Normal\";\r\nvar notif_rul      = \"Normal\";\r\nvar notif_flasher  = \"Mode Normal\";\r\n\r\nif (jmlSampel >= WIN_SIZE) {\r\n    if (count_overheat >= MIN_KONFIRMASI) notif_overheat = \"Baterai terindikasi overheat\";\r\n    if (count_panel    >= MIN_KONFIRMASI) notif_panel    = \"Cek cuaca, terindikasi penurunan kinerja panel surya\";\r\n    if (count_rul      >= MIN_KONFIRMASI) notif_rul      = \"Segera lakukan maintenance baterai\";\r\n    if (count_flasher  >= MIN_KONFIRMASI) notif_flasher  = \"APILL sedang dalam mode flashing\";\r\n} else {\r\n    var msgTunggu = \"Mengumpulkan sampel (\" + jmlSampel + \"/\" + WIN_SIZE + \")\";\r\n    notif_overheat = msgTunggu;\r\n    notif_panel    = msgTunggu;\r\n    notif_rul      = msgTunggu;\r\n    notif_flasher  = msgTunggu;\r\n}\r\n\r\nvar statusBaterai = \"NORMAL\";\r\nif (Vb <= 11.36 || soc <= 5) {\r\n    statusBaterai = \"DARURAT_PRE_CUTOFF\";\r\n} else if (Vb <= 11.5 || soc <= 15) {\r\n    statusBaterai = \"KRITIS\";\r\n} else if (Vb <= 11.8 || soc <= 30) {\r\n    statusBaterai = \"WASPADA\";\r\n}\r\n\r\nvar rawTele = {\r\n    tegangan_baterai: r(Vb, 3),\r\n    arus_baterai:     r(Ib, 4),\r\n    tegangan_panel:   r(Vp, 3),\r\n    arus_panel:       r(Ip, 3),\r\n    suhu_baterai:     r(suhuBaterai, 1),\r\n    suhu_panel_box:   r(suhuBox, 1),\r\n    status_flasher:   stFlasher,\r\n    soc:              r(soc, 1),\r\n    soc_sumber:       String(sumberSoc),\r\n    siklus:           r(k, 3),\r\n    status_baterai:   String(statusBaterai),\r\n    notif_overheat:   notif_overheat,\r\n    notif_panel:      notif_panel,\r\n    notif_rul:        notif_rul,\r\n    notif_flasher:    notif_flasher,\r\n    skor_validasi:    \"Ovh:\" + count_overheat + \" Pnl:\" + count_panel + \" RUL:\" + count_rul + \" Fls:\" + count_flasher + \" (/\" + WIN_SIZE + \")\"\r\n};\r\n\r\nif (!isNaN(rFilt)) {\r\n    rawTele.r_internal_ohm  = r(rFilt, 4);\r\n    rawTele.r_internal_mohm = r(rFilt * 1000, 2);\r\n}\r\nif (soh !== null) rawTele.soh = r(soh, 1);\r\nif (rul !== null) rawTele.rul_siklus = r(rul, 1);\r\nrawTele.dbg_r_sumber = sumberR;\r\nrawTele.dbg_r_ukur   = isNaN(rBaruUkur) ? -1 : r(rBaruUkur, 5);\r\nrawTele.dbg_di       = r(Ib - iLalu, 4);\r\nrawTele.dbg_dv       = r(Vb - vLalu, 4);\r\nrawTele.dbg_dt_ms    = dt;\r\n\r\nvar state = {\r\n    soc_terakhir: Number(soc),\r\n    ts_terakhir: Number(ts),\r\n    i_terakhir: Number(Ib),\r\n    v_terakhir: Number(Vb),\r\n    k_siklus: Number(k),\r\n    ts_mulai_idle: Number(tsMulaiIdle),\r\n    ts_mulai_full: Number(tsMulaiFull),\r\n    reg_n: Number(nReg),\r\n    reg_sk: Number(sK),\r\n    reg_sy: Number(sY),\r\n    reg_skk: Number(sKK),\r\n    reg_sky: Number(sKY),\r\n    reg_syy: Number(sYY),\r\n    reg_k_terakhir: Number(kRegLalu),\r\n    hist_ovh: JSON.stringify(hist_ovh),\r\n    hist_pnl: JSON.stringify(hist_pnl),\r\n    hist_rul: JSON.stringify(hist_rul),\r\n    hist_fls: JSON.stringify(hist_fls)\r\n};\r\nif (!isNaN(rFilt)) state.r_terakhir = Number(rFilt);\r\n\r\nvar metaTele = JSON.parse(JSON.stringify(metadata));\r\nvar metaAttr = JSON.parse(JSON.stringify(metadata));\r\n\r\nreturn [\r\n    { msg: rawTele, metadata: metaTele, msgType: \"POST_TELEMETRY_REQUEST\" },\r\n    { msg: state,   metadata: metaAttr, msgType: \"POST_ATTRIBUTES_REQUEST\" }\r\n];\r\n",
+          "tbelScript": ""
+        },
+        "additionalInfo": {
+          "description": "Menghitung SoC, resistansi, SoH, dan RUL. Telemetri dan atribut server dikirim dalam dua pesan terpisah.",
+          "layoutX": 665,
+          "layoutY": 150
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.filter.TbMsgTypeSwitchNode",
+        "name": "Pemisah Telemetry & Attributes",
+        "debugSettings": {
+          "failuresEnabled": true,
+          "allEnabled": false,
+          "allEnabledUntil": 1792500129919
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "version": 0
+        },
+        "additionalInfo": {
+          "description": "Mengarahkan output array pesan ke database Telemetry dan Server Attributes sesuai msgType masing-masing.",
+          "layoutX": 1041,
+          "layoutY": 149
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.telemetry.TbMsgTimeseriesNode",
+        "name": "Simpan ke Database Telemetry",
+        "debugSettings": {
+          "failuresEnabled": true,
+          "allEnabled": false,
+          "allEnabledUntil": 1792499655831
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 1,
+        "configuration": {
+          "defaultTTL": 0,
+          "useServerTs": false,
+          "processingSettings": {
+            "type": "ON_EVERY_MESSAGE"
+          }
+        },
+        "additionalInfo": {
+          "description": "Menyimpan data hasil perhitungan (soc, soh, rul_siklus, r_internal_mohm, dll.) sebagai time-series telemetry.",
+          "layoutX": 1419,
+          "layoutY": 103
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.telemetry.TbMsgAttributesNode",
+        "name": "Simpan State ke Server Attributes",
+        "debugSettings": {
+          "failuresEnabled": true,
+          "allEnabled": false,
+          "allEnabledUntil": 1792497816610
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 3,
+        "configuration": {
+          "processingSettings": {
+            "type": "ON_EVERY_MESSAGE"
+          },
+          "scope": "SERVER_SCOPE",
+          "notifyDevice": false,
+          "sendAttributesUpdatedNotification": false,
+          "updateAttributesOnlyOnValueChange": true
+        },
+        "additionalInfo": {
+          "description": "Menyimpan variabel state (soc_terakhir, ts_terakhir, reg_*, dll.) ke Server Attributes tanpa prefix ss_.",
+          "layoutX": 1419,
+          "layoutY": 223
+        }
+      }
+    ],
+    "connections": [
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 1,
+        "toIndex": 2,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 2,
+        "toIndex": 3,
+        "type": "Post telemetry"
+      },
+      {
+        "fromIndex": 2,
+        "toIndex": 4,
+        "type": "Post attributes"
+      }
+    ],
+    "ruleChainConnections": null
+  }
+}
